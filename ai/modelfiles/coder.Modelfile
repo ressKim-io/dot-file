@@ -1,0 +1,6 @@
+# aider 전용 코딩 모델. qwen2.5-coder:7b 에 컨텍스트만 확장해서 얹는다.
+# (원본은 num_ctx 기본 4096 → 코드 작업엔 좁아서 8192로 키움)
+FROM qwen2.5-coder:7b
+
+PARAMETER num_ctx 8192
+PARAMETER temperature 0.2

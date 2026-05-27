@@ -14,7 +14,7 @@ Cloud Native/DevOps/Platform Engineering에 특화된 Neovim IDE 설정.
 - **neotest**: Go, Python 테스트 러너 (개별/파일 단위 실행, DAP 연동)
 - **conform.nvim**: 저장 시 자동 포맷 (goimports, black, prettier, shfmt 등)
 - **nvim-lint**: 자동 린팅 (golangci-lint, ruff, shellcheck, hadolint, yamllint)
-- **Treesitter**: 22개 언어 구문 분석 + 점진적 선택
+- **Treesitter**: 22개 언어 구문 분석 (nvim-treesitter `main` 브랜치 + Neovim 네이티브 highlight)
 - **Aerial**: 심볼 아웃라인 (Structure 패널)
 - **Refactoring**: Extract Function/Variable, Inline Variable
 
@@ -88,7 +88,7 @@ nvim/
 자동으로:
 1. Neovim 0.11+ 설치/업그레이드
 2. 모듈 구조 설정 파일 복사
-3. 필수 도구 설치 (ripgrep, fd, lazygit, shellcheck, shfmt)
+3. 필수 도구 설치 (ripgrep, fd, lazygit, shellcheck, shfmt, tree-sitter CLI)
 4. 플러그인 설치 (lazy.nvim)
 5. Mason이 LSP 서버, DAP 어댑터, 린터, 포맷터 자동 설치
 

@@ -306,6 +306,31 @@ if ! command -v shfmt &> /dev/null; then
     fi
 fi
 
+# tree-sitter CLI (nvim-treesitter main 브랜치 파서 컴파일용, 0.26.1+ 필수)
+if ! command -v tree-sitter &> /dev/null; then
+    echo "  tree-sitter CLI 설치 중..."
+    if [ "$MACHINE" = "Mac" ]; then
+        brew install tree-sitter-cli
+    elif [ "$MACHINE" = "Linux" ]; then
+        # apt/npm 버전은 0.26.1 미만이 흔함 → GitHub prebuilt 바이너리 사용
+        TS_ARCH=$(uname -m)
+        case $TS_ARCH in
+          x86_64) TS_ARCH="x64" ;;
+          aarch64|arm64) TS_ARCH="arm64" ;;
+        esac
+        TMP_TS=$(mktemp -d)
+        if curl -fL "https://github.com/tree-sitter/tree-sitter/releases/latest/download/tree-sitter-linux-${TS_ARCH}.gz" -o "$TMP_TS/ts.gz"; then
+            gunzip "$TMP_TS/ts.gz"
+            chmod +x "$TMP_TS/ts"
+            sudo install "$TMP_TS/ts" /usr/local/bin/tree-sitter
+            echo "  tree-sitter CLI 설치 완료"
+        else
+            echo "  경고: tree-sitter CLI 다운로드 실패 → treesitter 파서 컴파일 불가."
+        fi
+        rm -rf "$TMP_TS"
+    fi
+fi
+
 # Node.js/npm 확인
 if ! command -v npm &> /dev/null; then
     echo ""
@@ -453,7 +478,7 @@ echo ""
 echo "설치된 내용:"
 echo "  - Neovim (0.11+)"
 echo "  - 모듈 구조 설정 (init.lua + lua/config/ + lua/plugins/)"
-echo "  - 필수 종속성 (ripgrep, fd, lazygit, shellcheck, shfmt)"
+echo "  - 필수 종속성 (ripgrep, fd, lazygit, shellcheck, shfmt, tree-sitter CLI)"
 echo ""
 echo "주요 기능:"
 echo "  - LSP (자동완성, 정의로 이동, 에러 표시) - Mason 자동 관리"

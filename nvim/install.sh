@@ -18,6 +18,21 @@ esac
 echo "감지된 OS: $MACHINE"
 echo ""
 
+# 셸 RC 파일 감지
+# 이 스크립트는 bash 로 실행되므로 $BASH_VERSION 은 항상, $ZSH_VERSION 은 절대
+# 세팅되지 않는다. 따라서 실행 셸이 아니라 사용자의 로그인 셸($SHELL)로 판별한다.
+detect_shell_rc() {
+  case "$(basename "${SHELL:-}")" in
+    zsh)  echo "$HOME/.zshrc" ;;
+    bash) echo "$HOME/.bashrc" ;;
+    *)    echo "$HOME/.profile" ;;
+  esac
+}
+
+SHELL_RC="$(detect_shell_rc)"
+echo "셸 설정 파일: $SHELL_RC"
+echo ""
+
 # ========================================
 # 1. Neovim 설치 (0.11+ 필수)
 # ========================================
@@ -209,14 +224,6 @@ echo ""
 
 echo "터미널 커서 설정 수정 중..."
 
-if [ -n "$ZSH_VERSION" ]; then
-    SHELL_RC="$HOME/.zshrc"
-elif [ -n "$BASH_VERSION" ]; then
-    SHELL_RC="$HOME/.bashrc"
-else
-    SHELL_RC="$HOME/.profile"
-fi
-
 if ! grep -q "export TERM=" "$SHELL_RC" 2>/dev/null; then
     echo "" >> "$SHELL_RC"
     echo "# Neovim 커서 문제 해결" >> "$SHELL_RC"
@@ -286,7 +293,8 @@ if ! command -v lazygit &> /dev/null; then
     fi
 fi
 
-# shellcheck
+# ShellCheck 린터 (주석이 "# shellcheck" 로 시작하면 shellcheck 가 지시자로 오인해
+# 파일 전체 린팅이 중단되므로 대문자로 표기한다)
 if ! command -v shellcheck &> /dev/null; then
     echo "  shellcheck 설치 중..."
     if [ "$MACHINE" = "Mac" ]; then
@@ -429,14 +437,6 @@ if command -v npm &> /dev/null; then
     mkdir -p "$NPM_PREFIX"
     npm config set prefix "$NPM_PREFIX"
 
-    if [ -n "$ZSH_VERSION" ]; then
-      SHELL_RC="$HOME/.zshrc"
-    elif [ -n "$BASH_VERSION" ]; then
-      SHELL_RC="$HOME/.bashrc"
-    else
-      SHELL_RC="$HOME/.profile"
-    fi
-
     if ! grep -q "npm-global/bin" "$SHELL_RC" 2>/dev/null; then
       echo "" >> "$SHELL_RC"
       echo "# npm global packages" >> "$SHELL_RC"
@@ -468,6 +468,14 @@ if [[ ! $REPLY =~ ^[Nn]$ ]]; then
   sleep 2
   nvim --headless "+Lazy! sync" +qa
   echo "플러그인 설치 완료"
+
+  # treesitter 파서는 lazy sync 가 nvim-treesitter 를 lazy-lock.json 리비전으로
+  # 업데이트하기 *전에* config 가 실행되면서 구 리비전으로 빌드될 수 있다.
+  # 그러면 파서와 쿼리 버전이 어긋나 하이라이팅이 조용히 죽는다
+  # (treesitter.lua 의 pcall 이 에러를 삼킴). sync 이후 리비전을 다시 맞춘다.
+  echo "treesitter 파서 리비전 동기화 중... (수 분 걸릴 수 있습니다)"
+  nvim --headless -c "lua require('nvim-treesitter').update():wait(600000)" -c "qa" || true
+  echo "treesitter 파서 동기화 완료"
 fi
 
 echo ""

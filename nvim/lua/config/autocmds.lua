@@ -2,11 +2,19 @@
 -- 자동 명령
 
 -- 저장 시 trailing whitespace 제거
+-- - modifiable 이 꺼진 버퍼(checkhealth 결과 등)에서 실행하면 E21 로 터진다.
+-- - markdown 은 줄 끝 공백 2개가 줄바꿈 문법이라 제외한다.
+-- - keeppatterns 로 마지막 검색 패턴(/ 레지스터)을 덮어쓰지 않는다.
+local strip_ws_skip_ft = { markdown = true, diff = true }
+
 vim.api.nvim_create_autocmd("BufWritePre", {
   pattern = "*",
-  callback = function()
+  callback = function(args)
+    if not vim.bo[args.buf].modifiable or strip_ws_skip_ft[vim.bo[args.buf].filetype] then
+      return
+    end
     local save_cursor = vim.fn.getpos(".")
-    vim.cmd([[%s/\s\+$//e]])
+    vim.cmd([[keeppatterns %s/\s\+$//e]])
     vim.fn.setpos(".", save_cursor)
   end
 })

@@ -69,8 +69,9 @@ cd prerequisites
 ```
 
 **왜 먼저?**
-- Go, Node.js, Python 등 런타임 설치
+- Go, Node.js, Python, **Rust(rustup)** 등 런타임 설치
 - nvim의 LSP 서버들이 이 런타임들을 필요로 함
+  (rust-analyzer 는 Mason 이 아니라 rustup 컴포넌트로 설치됩니다)
 - Docker, kubectl, helm 등 필수 도구 설치
 - 없으면 nvim에서 자동완성, 에러 검증 등이 작동하지 않음
 
@@ -108,15 +109,19 @@ cd kubectx
 컨텍스트/네임스페이스 빠른 전환
 자세한 내용은 [kubectx/README.md](kubectx/README.md) 참고
 
-#### 4. Neovim (DevOps 특화)
+#### 4. Neovim (Rust / Go / 인프라)
 
 ```bash
 cd nvim
 ./install.sh
 ```
 
-Cloud Native DevOps 통합 에디터
-자세한 내용은 [nvim/README.md](nvim/README.md) 참고
+Neovim 0.12+ 가 필요합니다 (rustaceanvim v9 요구사항).
+`~/.config/nvim` 을 이 repo 로 **심볼릭 링크**하므로, 설치 후에는 repo 를
+고치면 바로 반영됩니다 — 배포하려고 `install.sh` 를 다시 돌리지 마세요.
+
+키맵은 [nvim/CHEATSHEET.md](nvim/CHEATSHEET.md),
+구조와 설계 근거는 [nvim/README.md](nvim/README.md) 참고
 
 #### 5. 선택사항
 
@@ -201,13 +206,14 @@ cd docker && ./install.sh && cd ..  # Docker 단축어 사용 시
 - ✅ 안전한 삭제 (확인 메시지)
 
 ### nvim
-- ✅ Cloud Native DevOps 특화 (37개 플러그인, 942줄)
+- ✅ Rust 주력 (rustaceanvim + crates.nvim + codelldb + nextest)
+- ✅ Go (gopls, delve, neotest-golang)
 - ✅ Kubernetes/Helm/Terraform/Docker 통합
-- ✅ LSP (Go, Python, Terraform, YAML, Bash, Docker)
-- ✅ REST API 테스트, JSON/YAML 변환
-- ✅ 프로덕션 안전 기능 (자동 테마 변경)
-- ✅ kubectl UI, Git diffview, TODO 관리
-- ✅ VSCode 완전 대체 가능
+- ✅ LSP 7종 (Go, Python, Terraform, YAML, Bash, Docker, Lua)
+- ✅ 저장 시 자동 포맷/린트 (conform + nvim-lint)
+- ✅ kubectl UI, Git(gitsigns/diffview/lazygit), TODO 관리
+- ✅ Neovim 0.12 코어 기본 키맵을 그대로 사용 (재구현하지 않음)
+- ✅ 심볼릭 링크 배포 (repo 수정 즉시 반영)
 
 ### vim
 - ✅ Go 개발 환경

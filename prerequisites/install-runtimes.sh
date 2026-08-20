@@ -256,6 +256,67 @@ else
 fi
 
 # ========================================
+# 4. Rust 설치 (rustup)
+# ========================================
+echo ""
+echo "=========================================="
+echo "🦀 Rust 설치 (rustup)"
+echo "=========================================="
+
+if command -v rustup &> /dev/null; then
+  echo "✅ rustup 이미 설치됨: $(rustup --version 2>/dev/null | head -n1)"
+else
+  echo "rustup 설치 중..."
+  # brew 의 rust 포뮬러가 아니라 rustup 을 쓴다.
+  # rust-analyzer 를 toolchain 컴포넌트로 붙여야 프로젝트 toolchain 과
+  # 버전이 어긋나지 않기 때문이다.
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+
+  # 현재 셸 세션에 PATH 반영
+  [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+
+  # 셸 RC 에 PATH 추가 (중복 방지)
+  for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
+    if [ -f "$rc" ] && ! grep -q '\.cargo/env' "$rc"; then
+      {
+        echo ""
+        echo "# Rust (rustup)"
+        echo '[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"'
+      } >> "$rc"
+      echo "PATH 추가: $rc"
+    fi
+  done
+fi
+
+# cargo 가 PATH 에 없으면 이 세션에서만 로드
+if ! command -v cargo &> /dev/null && [ -f "$HOME/.cargo/env" ]; then
+  . "$HOME/.cargo/env"
+fi
+
+if command -v rustup &> /dev/null; then
+  # rust-analyzer : Neovim rustaceanvim 이 쓰는 LSP 서버.
+  #                 mason 이 아니라 rustup 으로 깔아야 toolchain 과 함께 올라간다.
+  # rust-src      : std 내부로 go-to-definition 하려면 필수.
+  # clippy/rustfmt: check.command = "clippy", LSP 포맷.
+  echo "rust 컴포넌트 설치 중 (rust-analyzer, rust-src, clippy, rustfmt)..."
+  rustup component add rust-analyzer rust-src clippy rustfmt || \
+    echo "⚠️  일부 컴포넌트 설치 실패 - 'rustup component add rust-analyzer rust-src' 로 재시도하세요"
+
+  # cargo-nextest: rustaceanvim 이 감지하면 기본 테스트 러너로 쓴다.
+  #                cargo test 보다 병렬 실행이 빠르고 테스트별 결과 파싱이 정확해
+  #                실패를 진단으로 띄우기 좋다. 없으면 cargo test 로 fallback.
+  if command -v cargo-nextest &> /dev/null; then
+    echo "✅ cargo-nextest 이미 설치됨"
+  else
+    echo "cargo-nextest 설치 중... (컴파일에 몇 분 걸릴 수 있습니다)"
+    cargo install --locked cargo-nextest || \
+      echo "⚠️  cargo-nextest 설치 실패 - cargo test 로 fallback 됩니다"
+  fi
+else
+  echo "⚠️  rustup 설치에 실패했습니다. https://rustup.rs 를 참고하세요."
+fi
+
+# ========================================
 # mise (다중 런타임 매니저, opt-in)
 # ========================================
 # mise는 nvm + Go + Python 등을 .tool-versions/.mise.toml로 통합 관리합니다.
@@ -291,6 +352,8 @@ command -v go &> /dev/null && echo "   - Go: $(go version | awk '{print $3}')"
 command -v node &> /dev/null && echo "   - Node.js: $(node --version)"
 command -v npm &> /dev/null && echo "   - npm: $(npm --version)"
 command -v python3 &> /dev/null && echo "   - Python3: $(python3 --version | awk '{print $2}')"
+command -v rustc &> /dev/null && echo "   - Rust: $(rustc --version | awk '{print $2}')"
+command -v rust-analyzer &> /dev/null && echo "   - rust-analyzer: $(rust-analyzer --version 2>/dev/null | awk '{print $2}')"
 command -v pip3 &> /dev/null && echo "   - pip3: $(pip3 --version | awk '{print $2}')"
 (command -v mise &> /dev/null || [ -x "$HOME/.local/bin/mise" ]) && echo "   - mise: $({ command -v mise &> /dev/null && mise --version || "$HOME"/.local/bin/mise --version; } | awk '{print $1}') (opt-in)"
 echo ""

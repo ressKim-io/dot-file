@@ -1,0 +1,214 @@
+-- lua/dotfile/health.lua
+-- `:checkhealth dotfile` — 이 설정이 전제하는 버전 제약을 실제로 검사한다.
+--
+-- 왜 필요한가:
+--   nvim 생태계에는 npm 의 peerDependencies 같은 중앙 호환성 레지스트리가 없다.
+--   플러그인 README 는 절반 이상이 요구 버전을 안 적어놓고, lazy-lock.json 은
+--   "무엇이 설치됐나" 의 기록이지 "무엇이 호환되나" 가 아니다.
+--   그래서 확인된 제약을 여기 명시하고 실행 가능하게 만든다.
+--
+-- 갱신 방법:
+--   플러그인을 올린 뒤 이 파일의 min_nvim 값을 해당 README 와 대조할 것.
+--   출처를 주석에 남겨야 나중에 재확인이 가능하다.
+
+local M = {}
+
+local h = vim.health
+
+-- ---------------------------------------------------------------------------
+-- 1. nvim 버전 제약 (각 플러그인 README 에서 확인한 값)
+-- ---------------------------------------------------------------------------
+local NVIM_CONSTRAINTS = {
+  -- { 플러그인, 최소 nvim, 출처/비고 }
+  { "nvim-treesitter", "0.12.0", "README Requirements. main 브랜치는 태그 없는 이동 표적" },
+  { "rustaceanvim",    "0.12.0", "README. v9 가 0.11 지원을 끊었다 (0.11 이면 ^8 로 핀)" },
+  { "nvim-surround",   "0.12.0", "README 주석" },
+  { "telescope.nvim",  "0.11.7", "README" },
+  { "crates.nvim",     "0.11.0", "README" },
+  { "mason-lspconfig.nvim", "0.11.0", "README" },
+  { "mason.nvim",      "0.10.0", "README" },
+  { "trouble.nvim",    "0.10.0", "README" },
+  { "nvim-lspconfig",  "0.10.0", "README" },
+}
+
+-- ---------------------------------------------------------------------------
+-- 2. 이 설정이 의존하는 nvim 코어 API
+--    (0.12 에서 표준이 된 것들. 없어지면 설정이 조용히 망가진다)
+-- ---------------------------------------------------------------------------
+local CORE_APIS = {
+  { "vim.lsp.config",     function() return vim.lsp.config ~= nil end,     "lsp.lua 의 서버 설정 방식" },
+  { "vim.lsp.enable",     function() return vim.lsp.enable ~= nil end,     "lsp.lua 의 서버 활성화" },
+  { "vim.diagnostic.jump", function() return vim.diagnostic.jump ~= nil end, "goto_prev/goto_next 대체" },
+  { "vim.uv",             function() return vim.uv ~= nil end,             "init.lua 의 lazy 부트스트랩" },
+  { "vim.pack",           function() return vim.pack ~= nil end,           "0.12 내장 플러그인 매니저 (미사용, 존재만 확인)" },
+}
+
+-- ---------------------------------------------------------------------------
+-- 3. 코어 기본 키맵 (이 설정은 이것들을 재구현하지 않는 전제로 짜여 있다)
+-- ---------------------------------------------------------------------------
+local CORE_KEYMAPS = { "grn", "gra", "grr", "gri", "grt", "grx", "gO", "gc", "gcc", "]d", "[d" }
+
+-- ---------------------------------------------------------------------------
+-- 4. 외부 도구
+-- ---------------------------------------------------------------------------
+local EXTERNAL = {
+  { "rust-analyzer", true,  "rustup component add rust-analyzer" },
+  { "cargo",         true,  "https://rustup.rs" },
+  { "rustc",         true,  "https://rustup.rs" },
+  { "gopls",         true,  ":MasonInstall gopls" },
+  { "go",            true,  "prerequisites/install-runtimes.sh" },
+  { "codelldb",      true,  ":MasonInstall codelldb  (Rust 디버깅)" },
+  { "cargo-nextest", false, "cargo install --locked cargo-nextest  (없으면 cargo test 로 fallback)" },
+  { "lazygit",       true,  "<leader>gg" },
+  { "rg",            true,  "telescope live grep" },
+  { "fd",            true,  "telescope find files" },
+}
+
+local FORMATTERS = {
+  "gofumpt", "goimports", "golangci-lint", "stylua", "shfmt",
+  "shellcheck", "hadolint", "yamllint", "tflint", "prettier",
+  "black", "isort", "ruff",
+}
+
+-- ---------------------------------------------------------------------------
+
+local function parse(v)
+  local a, b, c = v:match("^(%d+)%.(%d+)%.?(%d*)$")
+  return { tonumber(a) or 0, tonumber(b) or 0, tonumber(c) or 0 }
+end
+
+local function ge(a, b)
+  local x, y = parse(a), parse(b)
+  for i = 1, 3 do
+    if x[i] ~= y[i] then return x[i] > y[i] end
+  end
+  return true
+end
+
+local function nvim_version()
+  local v = vim.version()
+  return ("%d.%d.%d"):format(v.major, v.minor, v.patch)
+end
+
+local function installed_plugins()
+  local ok, Config = pcall(require, "lazy.core.config")
+  if not ok then return nil end
+  local set = {}
+  for name, _ in pairs(Config.plugins) do set[name] = true end
+  return set
+end
+
+function M.check()
+  local cur = nvim_version()
+
+  -- 1. nvim 버전
+  h.start("Neovim 버전 vs 플러그인 요구사항")
+  h.info(("현재 Neovim: %s"):format(cur))
+  local plugins = installed_plugins()
+  local worst, worst_name = "0.0.0", nil
+  for _, c in ipairs(NVIM_CONSTRAINTS) do
+    local name, min, src = c[1], c[2], c[3]
+    if plugins and not plugins[name] then
+      h.info(("%s — 미설치 (건너뜀)"):format(name))
+    elseif ge(cur, min) then
+      h.ok(("%-24s nvim >= %-8s  [%s]"):format(name, min, src))
+    else
+      h.error(("%-24s nvim >= %s 필요, 현재 %s"):format(name, min, cur),
+        { ("출처: %s"):format(src), "Neovim 을 올리거나 해당 플러그인 버전을 내리세요" })
+    end
+    if ge(min, worst) then worst, worst_name = min, name end
+  end
+  h.info(("가장 높은 요구사항: nvim >= %s (%s)"):format(worst, worst_name or "?"))
+
+  -- 2. 코어 API
+  h.start("이 설정이 쓰는 Neovim 코어 API")
+  for _, a in ipairs(CORE_APIS) do
+    local name, fn, why = a[1], a[2], a[3]
+    if fn() then h.ok(("%-22s %s"):format(name, why))
+    else h.error(("%s 가 없습니다 — %s 가 동작하지 않습니다"):format(name, why)) end
+  end
+
+  -- 3. 코어 기본 키맵이 가려지지 않았는지
+  h.start("코어 기본 키맵 (재구현/가림 여부)")
+  local shadowed = {}
+  for _, lhs in ipairs(CORE_KEYMAPS) do
+    local m = vim.fn.maparg(lhs, "n", false, true)
+    if not m or vim.tbl_isempty(m) then
+      table.insert(shadowed, lhs .. " (없음)")
+    elseif m.desc and m.desc:match("^Go to") then
+      table.insert(shadowed, lhs .. " -> " .. m.desc)
+    end
+  end
+  if #shadowed == 0 then
+    h.ok(("%d개 코어 키맵 정상 (%s)"):format(#CORE_KEYMAPS, table.concat(CORE_KEYMAPS, " ")))
+  else
+    h.warn("가려졌거나 사라진 코어 키맵: " .. table.concat(shadowed, ", "),
+      { "gr 을 references 로 매핑하면 gr* prefix 전체가 가려집니다",
+        ":help lsp-defaults 참고" })
+  end
+
+  -- 4. 버전 핀
+  h.start("버전 핀 상태")
+  local ok_cfg, Config = pcall(require, "lazy.core.config")
+  if ok_cfg then
+    local pinned, floating = {}, 0
+    for name, pl in pairs(Config.plugins) do
+      if pl.version or pl.commit or pl.tag then
+        table.insert(pinned, ("%s = %s"):format(name, pl.version or pl.tag or pl.commit))
+      elseif pl.branch then
+        table.insert(pinned, ("%s @ %s (브랜치 tip — 이동 표적)"):format(name, pl.branch))
+      else
+        floating = floating + 1
+      end
+    end
+    table.sort(pinned)
+    for _, p in ipairs(pinned) do h.ok(p) end
+    h.warn(("명시적 핀 없이 lazy-lock.json 커밋으로만 고정된 플러그인: %d개"):format(floating),
+      { ":Lazy sync 는 이것들을 전부 최신으로 올립니다",
+        "업데이트 후에는 이 :checkhealth dotfile 을 다시 돌리세요",
+        "문제가 생기면 git checkout nvim/lazy-lock.json 으로 되돌립니다" })
+  else
+    h.warn("lazy.nvim 설정을 읽을 수 없습니다")
+  end
+
+  -- 5. 외부 도구
+  h.start("외부 도구")
+  for _, e in ipairs(EXTERNAL) do
+    local name, required, hint = e[1], e[2], e[3]
+    if vim.fn.executable(name) == 1 then
+      h.ok(name)
+    elseif required then
+      h.error(("%s 없음"):format(name), { hint })
+    else
+      h.warn(("%s 없음 (선택)"):format(name), { hint })
+    end
+  end
+
+  -- 6. 포매터/린터
+  h.start("포매터 / 린터 (conform.nvim + nvim-lint 가 참조)")
+  local missing = {}
+  for _, t in ipairs(FORMATTERS) do
+    if vim.fn.executable(t) ~= 1 then table.insert(missing, t) end
+  end
+  if #missing == 0 then
+    h.ok(("%d개 전부 설치됨"):format(#FORMATTERS))
+  else
+    h.warn(("미설치 %d개: %s"):format(#missing, table.concat(missing, ", ")),
+      { ":MasonInstall " .. table.concat(missing, " ") })
+  end
+
+  -- 7. 배포 방식
+  h.start("배포")
+  local cfgdir = vim.fn.stdpath("config")
+  local link = vim.uv.fs_readlink(cfgdir)
+  if link then
+    h.ok(("심볼릭 링크: %s -> %s"):format(cfgdir, link))
+    h.info("repo 를 고치면 즉시 반영됩니다. install.sh 재실행 불필요")
+  else
+    h.warn(("%s 가 심볼릭 링크가 아닙니다 (복사본)"):format(cfgdir),
+      { "repo 수정이 반영되지 않습니다. nvim/install.sh 를 다시 실행하세요",
+        "after/ftplugin/ 도 배포되지 않습니다" })
+  end
+end
+
+return M

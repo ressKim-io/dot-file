@@ -20,11 +20,15 @@ return {
     config = function()
       -- 파서 설치 (비동기). 미설치 파서는 백그라운드에서 컴파일되며,
       -- 완료 전에는 아래 FileType autocmd 이 조용히 skip 한다.
+      -- java 는 읽기 전용(하이라이팅만). LSP/DAP/포매터는 두지 않는다 — IntelliJ 담당.
+      -- javascript/typescript/html/css 는 JS/TS 스택 제거와 함께 뺐다.
       local ensure_installed = {
-        "go", "python", "javascript", "typescript", "java",
-        "lua", "bash", "yaml", "json", "hcl", "dockerfile",
-        "toml", "make", "markdown", "markdown_inline",
-        "vim", "vimdoc", "regex", "terraform", "html", "css",
+        "rust", "ron",
+        "go", "gomod", "gosum",
+        "python", "java", "lua", "bash",
+        "yaml", "json", "toml", "hcl", "terraform", "dockerfile",
+        "make", "markdown", "markdown_inline",
+        "vim", "vimdoc", "regex", "query",
       }
       pcall(function()
         require("nvim-treesitter").install(ensure_installed)

@@ -1,5 +1,5 @@
 -- lua/plugins/telescope.lua
--- telescope + frecency
+-- telescope + frecency  (<leader>f = find)
 
 return {
   {
@@ -8,30 +8,29 @@ return {
       "nvim-lua/plenary.nvim",
       "nvim-telescope/telescope-frecency.nvim",
     },
+    cmd = "Telescope",
+    keys = {
+      { "<leader>ff", function() require("telescope.builtin").find_files() end, desc = "Find files" },
+      { "<leader>fg", function() require("telescope.builtin").live_grep() end, desc = "Live grep" },
+      { "<leader>fb", function() require("telescope.builtin").buffers() end, desc = "Buffers" },
+      { "<leader>fh", function() require("telescope.builtin").help_tags() end, desc = "Help tags" },
+      { "<leader>fr", "<cmd>Telescope frecency<cr>", desc = "Recent files" },
+      { "<leader>fd", function() require("telescope.builtin").diagnostics() end, desc = "Diagnostics" },
+      { "<leader>fs", function() require("telescope.builtin").lsp_document_symbols() end, desc = "Document symbols" },
+      { "<leader>fS", function() require("telescope.builtin").lsp_dynamic_workspace_symbols() end, desc = "Workspace symbols" },
+    },
     config = function()
       local telescope = require("telescope")
-      local builtin = require("telescope.builtin")
-
       telescope.setup({
         defaults = {
-          file_ignore_patterns = { "node_modules", ".git/", "vendor/" },
+          file_ignore_patterns = { "node_modules", ".git/", "vendor/", "target/" },
           layout_strategy = "horizontal",
           layout_config = {
             horizontal = { preview_width = 0.55 },
           },
         },
       })
-
       telescope.load_extension("frecency")
-
-      local map = vim.keymap.set
-      map('n', '<leader>ff', builtin.find_files, {desc = 'Find files'})
-      map('n', '<leader>fg', builtin.live_grep, {desc = 'Live grep'})
-      map('n', '<leader>fb', builtin.buffers, {desc = 'Buffers'})
-      map('n', '<leader>fh', builtin.help_tags, {desc = 'Help'})
-      map('n', '<leader>fr', ':Telescope frecency<CR>', {desc = 'Recent files'})
-      map('n', '<leader>fd', builtin.diagnostics, {desc = 'Diagnostics'})
-      map('n', '<leader>fs', builtin.lsp_document_symbols, {desc = 'Document symbols'})
     end,
   },
 }

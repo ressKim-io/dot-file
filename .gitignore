@@ -1,0 +1,12 @@
+# nvim 설정을 ~/.config/nvim 심볼릭 링크로 배포하므로,
+# nvim 이 런타임에 이 디렉토리에 쓰는 파일들이 repo 로 들어온다.
+nvim/install.log
+nvim/.netrwhist
+nvim/lazyvim.json
+nvim/spell/
+
+# OS
+.DS_Store
+
+# 백업
+*.backup.*

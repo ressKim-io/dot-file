@@ -34,14 +34,14 @@ echo "셸 설정 파일: $SHELL_RC"
 echo ""
 
 # ========================================
-# 1. Neovim 설치 (0.11+ 필수)
+# 1. Neovim 설치 (0.12+ 필수 - rustaceanvim v9 요구사항)
 # ========================================
 
 echo "=========================================="
-echo " 1. Neovim 설치 (0.11+ 필수)"
+echo " 1. Neovim 설치 (0.12+ 필수)"
 echo "=========================================="
 
-REQUIRED_NVIM_VERSION="0.11.0"
+REQUIRED_NVIM_VERSION="0.12.0"
 
 check_nvim_version() {
   if command -v nvim &> /dev/null; then
@@ -136,7 +136,7 @@ else
   if command -v nvim &> /dev/null; then
     CURRENT=$(nvim --version | head -n 1)
     echo "현재 Neovim 버전이 너무 낮습니다: $CURRENT"
-    echo "0.11+ 버전으로 업그레이드합니다..."
+    echo "0.12+ 버전으로 업그레이드합니다..."
   else
     echo "Neovim 설치 중..."
   fi
@@ -155,7 +155,7 @@ else
   if check_nvim_version; then
     echo "Neovim 설치 완료: $(nvim --version | head -n 1)"
   else
-    echo "Neovim 0.11+ 설치에 실패했습니다."
+    echo "Neovim 0.12+ 설치에 실패했습니다."
     exit 1
   fi
 fi
@@ -163,59 +163,45 @@ fi
 echo ""
 
 # ========================================
-# 2. 설정 파일 복사 (모듈 구조)
+# 2. 설정 배포 (심볼릭 링크)
 # ========================================
 
 echo "=========================================="
-echo " 2. 설정 파일 복사"
+echo " 2. 설정 배포 (심볼릭 링크)"
 echo "=========================================="
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NVIM_CONFIG_DIR="$HOME/.config/nvim"
 
-# 기존 설정 백업
-if [ -d "$NVIM_CONFIG_DIR" ]; then
+# 필수 파일 검증 (링크 걸기 전에)
+for required in "$SCRIPT_DIR/init.lua" "$SCRIPT_DIR/lua/config" "$SCRIPT_DIR/lua/plugins"; do
+  if [ ! -e "$required" ]; then
+    echo "필수 경로를 찾을 수 없습니다: $required"
+    exit 1
+  fi
+done
+
+mkdir -p "$HOME/.config"
+
+if [ -L "$NVIM_CONFIG_DIR" ]; then
+  # 이미 심볼릭 링크 → 타겟만 갱신
+  CURRENT_TARGET="$(readlink "$NVIM_CONFIG_DIR")"
+  if [ "$CURRENT_TARGET" = "$SCRIPT_DIR" ]; then
+    echo "이미 올바른 심볼릭 링크입니다: $NVIM_CONFIG_DIR -> $SCRIPT_DIR"
+  else
+    echo "심볼릭 링크 타겟 변경: $CURRENT_TARGET -> $SCRIPT_DIR"
+  fi
+elif [ -e "$NVIM_CONFIG_DIR" ]; then
+  # 실제 디렉토리/파일 → 백업 후 치움
   BACKUP_DIR="${NVIM_CONFIG_DIR}.backup.$(date +%Y%m%d_%H%M%S)"
   echo "기존 설정 백업: $BACKUP_DIR"
   mv "$NVIM_CONFIG_DIR" "$BACKUP_DIR"
 fi
 
-# 디렉토리 구조 생성
-mkdir -p "$NVIM_CONFIG_DIR/lua/config"
-mkdir -p "$NVIM_CONFIG_DIR/lua/plugins"
+ln -sfn "$SCRIPT_DIR" "$NVIM_CONFIG_DIR"
 
-# init.lua 복사
-if [ -f "$SCRIPT_DIR/init.lua" ]; then
-  cp "$SCRIPT_DIR/init.lua" "$NVIM_CONFIG_DIR/"
-else
-  echo "init.lua 파일을 찾을 수 없습니다."
-  exit 1
-fi
-
-# lua/config/ 복사
-if [ -d "$SCRIPT_DIR/lua/config" ]; then
-  cp "$SCRIPT_DIR/lua/config/"*.lua "$NVIM_CONFIG_DIR/lua/config/"
-  echo "config 모듈 복사 완료"
-else
-  echo "lua/config/ 디렉토리를 찾을 수 없습니다."
-  exit 1
-fi
-
-# lua/plugins/ 복사
-if [ -d "$SCRIPT_DIR/lua/plugins" ]; then
-  cp "$SCRIPT_DIR/lua/plugins/"*.lua "$NVIM_CONFIG_DIR/lua/plugins/"
-  echo "plugins 모듈 복사 완료"
-else
-  echo "lua/plugins/ 디렉토리를 찾을 수 없습니다."
-  exit 1
-fi
-
-# lazy-lock.json 복사
-if [ -f "$SCRIPT_DIR/lazy-lock.json" ]; then
-  cp "$SCRIPT_DIR/lazy-lock.json" "$NVIM_CONFIG_DIR/"
-fi
-
-echo "설정 파일 복사 완료"
+echo "설정 배포 완료: $NVIM_CONFIG_DIR -> $SCRIPT_DIR"
+echo "  (repo를 수정하면 install.sh 재실행 없이 즉시 반영됩니다)"
 echo ""
 
 # ========================================
@@ -476,6 +462,7 @@ if [[ ! $REPLY =~ ^[Nn]$ ]]; then
   echo "treesitter 파서 리비전 동기화 중... (수 분 걸릴 수 있습니다)"
   nvim --headless -c "lua require('nvim-treesitter').update():wait(600000)" -c "qa" || true
   echo "treesitter 파서 동기화 완료"
+
 fi
 
 echo ""
@@ -484,43 +471,44 @@ echo "설치 완료!"
 echo "=========================================="
 echo ""
 echo "설치된 내용:"
-echo "  - Neovim (0.11+)"
-echo "  - 모듈 구조 설정 (init.lua + lua/config/ + lua/plugins/)"
+echo "  - Neovim (0.12+)"
+echo "  - 모듈 구조 설정 (심볼릭 링크 배포)"
 echo "  - 필수 종속성 (ripgrep, fd, lazygit, shellcheck, shfmt, tree-sitter CLI)"
 echo ""
 echo "주요 기능:"
 echo "  - LSP (자동완성, 정의로 이동, 에러 표시) - Mason 자동 관리"
 echo "  - blink.cmp (빠른 자동완성 엔진)"
 echo "  - Telescope (파일 검색: <leader>ff)"
-echo "  - NvimTree (파일 트리: <leader>e)"
-echo "  - Oil (버퍼 파일 관리: -)"
-echo "  - Aerial (심볼 아웃라인: <leader>o)"
+echo "  - Oil (파일 관리: <leader>e 또는 -)"
+echo "  - Aerial (심볼 아웃라인: <leader>co)"
 echo "  - DAP (디버거: F5, F9, F10, F11)"
 echo "  - Neotest (테스트 러너: <leader>tn)"
 echo "  - LazyGit (<leader>gg)"
 echo "  - conform.nvim (자동 포맷) + nvim-lint (린팅)"
 echo "  - Flash (빠른 점프: s)"
-echo "  - Noice (모던 UI)"
-echo "  - Git 통합 (gitsigns, diffview, git-conflict)"
-echo "  - 테마 전환 (<leader>tt)"
+echo "  - Git 통합 (gitsigns, diffview, lazygit)"
+echo "  - Rust 개발 (rustaceanvim + crates.nvim)"
 echo ""
 echo "Tip:"
 echo "  - Leader 키는 Space입니다"
 echo "  - :checkhealth 로 설정 확인"
 echo "  - :Mason 으로 LSP/DAP/린터/포맷터 관리"
 echo "  - :ConformInfo 로 포매터 상태 확인"
-echo "  - 프로덕션 디렉토리에서는 자동으로 Gruvbox 테마 적용"
+echo "  - :checkhealth rustaceanvim 으로 Rust 환경 점검"
 echo ""
 echo "테스트:"
 echo "  nvim"
 echo ""
 
 # 설치 로그 저장
-LOG_FILE="$HOME/.config/nvim/install.log"
+# repo 를 심볼릭 링크로 쓰므로 로그는 repo 밖(state 디렉토리)에 남긴다
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/nvim"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/dotfile-install.log"
 echo "설치 완료: $(date)" > "$LOG_FILE"
 echo "OS: $MACHINE" >> "$LOG_FILE"
 echo "Neovim: $(nvim --version | head -n 1)" >> "$LOG_FILE"
-echo "구조: 모듈 (init.lua + lua/config/ + lua/plugins/)" >> "$LOG_FILE"
+echo "배포: 심볼릭 링크 $NVIM_CONFIG_DIR -> $SCRIPT_DIR" >> "$LOG_FILE"
 
 echo "설치 로그: $LOG_FILE"
 echo ""

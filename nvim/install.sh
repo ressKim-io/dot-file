@@ -463,6 +463,18 @@ if [[ ! $REPLY =~ ^[Nn]$ ]]; then
   nvim --headless -c "lua require('nvim-treesitter').update():wait(600000)" -c "qa" || true
   echo "treesitter 파서 동기화 완료"
 
+  # Mason 도구 설치.
+  #  - codelldb : Rust/C/C++ 디버그 어댑터. rustaceanvim 이 mason 레지스트리에서
+  #               절대경로로 찾아 rt_lldb 어댑터를 자동 구성한다.
+  #  - 포매터/린터 : conform.nvim 과 nvim-lint 가 참조하는 것들.
+  #               이걸 안 깔면 저장해도 포맷이 안 되고 린트가 조용히 실패한다.
+  #               (rust 는 rust-analyzer 가 rustfmt/clippy 를 직접 물고 있어 제외)
+  MASON_TOOLS="codelldb gofumpt goimports golangci-lint stylua shfmt shellcheck hadolint yamllint tflint prettier black isort ruff"
+  echo "Mason 도구 설치 중: $MASON_TOOLS"
+  echo "  (처음이면 몇 분 걸립니다)"
+  # shellcheck disable=SC2086
+  nvim --headless "+MasonInstall $MASON_TOOLS" +qa \
+    || echo "일부 Mason 도구 설치 실패 - nvim 에서 :Mason 으로 확인하세요"
 fi
 
 echo ""

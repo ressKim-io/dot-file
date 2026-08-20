@@ -1,141 +1,117 @@
 -- lua/config/devops.lua
--- DevOps 유틸리티 함수 & 키맵
+-- DevOps 유틸리티 키맵 (셸 명령 래퍼)
+--
+-- 네임스페이스 규칙:
+--   소문자 <leader> = 편집/개발 상시 사용
+--   대문자 <leader> = DevOps 도구 액션 (자주 안 누르므로 shift 한 번 더 허용)
+--
+-- 제거된 것:
+--   <leader>gb  git blame  → gitsigns 가 제공 (git.lua)
+--   <leader>yv  yamllint   → nvim-lint 가 BufWritePost 에 이미 실행
+--                            (<leader>yv 는 yaml.nvim 의 path view 로 재사용)
 
 local map = vim.keymap.set
 
--- 현재 파일의 전체 경로 복사
+-- ============================================================================
+-- <leader>y : yank / 변환
+-- ============================================================================
+
 map('n', '<leader>yp', function()
   local path = vim.fn.expand('%:p')
   vim.fn.setreg('+', path)
-  print('Copied: ' .. path)
-end, {desc = 'Copy file path'})
+  vim.notify('Copied: ' .. path)
+end, { desc = 'Copy file path (absolute)' })
 
--- 현재 파일의 상대 경로 복사
 map('n', '<leader>yr', function()
   local path = vim.fn.expand('%:.')
   vim.fn.setreg('+', path)
-  print('Copied: ' .. path)
-end, {desc = 'Copy relative path'})
+  vim.notify('Copied: ' .. path)
+end, { desc = 'Copy file path (relative)' })
 
--- Git blame 현재 줄
-map('n', '<leader>gb', function()
-  local file = vim.fn.expand('%')
-  local line = vim.fn.line('.')
-  local cmd = string.format('git blame -L %d,%d %s', line, line, file)
-  local result = vim.fn.system(cmd)
-  print(result)
-end, {desc = 'Git blame line'})
+-- Base64 (visual 선택 영역)
+map('v', '<leader>ye', ":!base64<CR>", { desc = 'Base64 encode' })
+map('v', '<leader>yd', ":!base64 -d<CR>", { desc = 'Base64 decode' })
 
--- Base64 인코딩/디코딩
-map('v', '<leader>be', function()
-  vim.cmd("'<,'>!base64")
-end, {desc = 'Base64 encode'})
+-- JSON <-> YAML (yq)
+map('v', '<leader>yy', ":!yq eval -P<CR>", { desc = 'JSON -> YAML' })
+map('v', '<leader>yj', ":!yq eval -o=json<CR>", { desc = 'YAML -> JSON' })
 
-map('v', '<leader>bd', function()
-  vim.cmd("'<,'>!base64 -d")
-end, {desc = 'Base64 decode'})
+-- JSON 포맷 (jq)
+map('v', '<leader>yq', ":!jq .<CR>", { desc = 'JSON format (selection)' })
+map('n', '<leader>yQ', ":%!jq .<CR>", { desc = 'JSON format (whole file)' })
 
--- JSON <-> YAML 변환
-map('v', '<leader>jy', function()
-  vim.cmd("'<,'>!yq eval -P")
-end, {desc = 'JSON to YAML'})
+-- ============================================================================
+-- <leader>K : Kubectl
+-- ============================================================================
 
-map('v', '<leader>yj', function()
-  vim.cmd("'<,'>!yq eval -o=json")
-end, {desc = 'YAML to JSON'})
+map('n', '<leader>Ka', function()
+  vim.cmd('!kubectl apply -f ' .. vim.fn.expand('%'))
+end, { desc = 'kubectl apply (current file)' })
 
--- JSON 포맷팅
-map('v', '<leader>jf', function()
-  vim.cmd("'<,'>!jq .")
-end, {desc = 'JSON format'})
+map('n', '<leader>Kd', function()
+  vim.cmd('!kubectl delete -f ' .. vim.fn.expand('%'))
+end, { desc = 'kubectl delete (current file)' })
 
-map('n', '<leader>jf', function()
-  vim.cmd("%!jq .")
-end, {desc = 'JSON format (whole file)'})
+map('n', '<leader>KD', function()
+  vim.cmd('!kubectl describe ' .. vim.fn.expand('<cword>'))
+end, { desc = 'kubectl describe (word under cursor)' })
 
--- YAML 검증
-map('n', '<leader>yv', function()
-  local file = vim.fn.expand('%')
-  local result = vim.fn.system('yamllint ' .. file)
-  if vim.v.shell_error == 0 then
-    print('YAML is valid')
-  else
-    print('YAML validation failed:\n' .. result)
-  end
-end, {desc = 'Validate YAML'})
+map('n', '<leader>Kg', function()
+  vim.cmd('!kubectl get ' .. vim.fn.expand('<cword>'))
+end, { desc = 'kubectl get (word under cursor)' })
 
--- Kubernetes kubectl apply 현재 파일
-map('n', '<leader>ka', function()
-  local file = vim.fn.expand('%')
-  vim.cmd('!kubectl apply -f ' .. file)
-end, {desc = 'kubectl apply current file'})
+-- ============================================================================
+-- <leader>H : Helm
+-- ============================================================================
 
--- Kubernetes kubectl delete 현재 파일
-map('n', '<leader>kd', function()
-  local file = vim.fn.expand('%')
-  vim.cmd('!kubectl delete -f ' .. file)
-end, {desc = 'kubectl delete current file'})
+map('n', '<leader>Ht', function()
+  vim.cmd('!helm template ' .. vim.fn.getcwd())
+end, { desc = 'helm template' })
 
--- Kubernetes 리소스 describe
-map('n', '<leader>kD', function()
-  local word = vim.fn.expand('<cword>')
-  vim.cmd('!kubectl describe ' .. word)
-end, {desc = 'kubectl describe'})
+map('n', '<leader>Hl', function()
+  vim.cmd('!helm lint ' .. vim.fn.getcwd())
+end, { desc = 'helm lint' })
 
--- Kubernetes 리소스 get
-map('n', '<leader>kg', function()
-  local word = vim.fn.expand('<cword>')
-  vim.cmd('!kubectl get ' .. word)
-end, {desc = 'kubectl get'})
+-- ============================================================================
+-- <leader>T : Terraform
+-- ============================================================================
 
--- Helm template 미리보기
-map('n', '<leader>ht', function()
-  local cwd = vim.fn.getcwd()
-  vim.cmd('!helm template ' .. cwd)
-end, {desc = 'Helm template preview'})
-
--- Helm lint
-map('n', '<leader>hl', function()
-  local cwd = vim.fn.getcwd()
-  vim.cmd('!helm lint ' .. cwd)
-end, {desc = 'Helm lint'})
-
--- Terraform fmt 현재 파일
-map('n', '<leader>tf', function()
-  local file = vim.fn.expand('%')
-  vim.cmd('!terraform fmt ' .. file)
+map('n', '<leader>Tf', function()
+  vim.cmd('!terraform fmt ' .. vim.fn.expand('%'))
   vim.cmd('e!')
-end, {desc = 'Terraform fmt'})
+end, { desc = 'terraform fmt' })
 
--- Terraform validate
-map('n', '<leader>tv', function()
+map('n', '<leader>Tv', function()
   vim.cmd('!terraform validate')
-end, {desc = 'Terraform validate'})
+end, { desc = 'terraform validate' })
 
--- Terraform plan
-map('n', '<leader>tp', function()
+map('n', '<leader>Tp', function()
   vim.cmd('!terraform plan')
-end, {desc = 'Terraform plan'})
+end, { desc = 'terraform plan' })
 
--- Docker build
-map('n', '<leader>db', function()
+-- ============================================================================
+-- <leader>D : Docker
+-- ============================================================================
+
+map('n', '<leader>Db', function()
   local name = vim.fn.input('Image name: ')
   if name ~= '' then
     vim.cmd('!docker build -t ' .. name .. ' .')
   end
-end, {desc = 'Docker build'})
+end, { desc = 'docker build' })
 
--- Docker compose up
-map('n', '<leader>dc', function()
+map('n', '<leader>Dc', function()
   vim.cmd('!docker compose up -d')
-end, {desc = 'Docker compose up'})
+end, { desc = 'docker compose up -d' })
 
--- Docker compose down
-map('n', '<leader>dC', function()
+map('n', '<leader>DC', function()
   vim.cmd('!docker compose down')
-end, {desc = 'Docker compose down'})
+end, { desc = 'docker compose down' })
 
--- 빠른 실행 (현재 파일)
+-- ============================================================================
+-- <leader>x : 빠른 실행
+-- ============================================================================
+
 map('n', '<leader>x', function()
   local file = vim.fn.expand('%')
   local ext = vim.fn.expand('%:e')
@@ -143,12 +119,14 @@ map('n', '<leader>x', function()
   if ext == 'sh' then
     vim.cmd('!bash ' .. file)
   elseif ext == 'py' then
-    vim.cmd('!python ' .. file)
-  elseif ext == 'js' then
-    vim.cmd('!node ' .. file)
+    vim.cmd('!python3 ' .. file)
   elseif ext == 'go' then
     vim.cmd('!go run ' .. file)
+  elseif ext == 'rs' then
+    -- Cargo 프로젝트면 rustaceanvim 의 <leader>rr (runnables) 가 낫다.
+    -- 여기는 단일 파일 스크립트용.
+    vim.cmd('!rustc -o /tmp/nvim-rs-run ' .. file .. ' && /tmp/nvim-rs-run')
   else
-    print('Unsupported file type: ' .. ext)
+    vim.notify('Unsupported file type: ' .. ext, vim.log.levels.WARN)
   end
-end, {desc = 'Quick run current file'})
+end, { desc = 'Quick run current file' })

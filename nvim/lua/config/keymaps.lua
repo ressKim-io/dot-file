@@ -1,5 +1,12 @@
 -- lua/config/keymaps.lua
 -- 일반 키맵 (플러그인 무관)
+--
+-- Neovim 0.11+ 코어 기본 매핑은 절대 덮지 않는다:
+--   grn grr gra gri grt grx gO  (LSP)
+--   ]d [d ]D [D <C-w>d          (진단)
+--   gc gcc                      (주석)
+--   K <C-]> gq                  (LSP 버퍼 로컬)
+-- 자세한 목록은 :help lsp-defaults / :help diagnostic-defaults
 
 local map = vim.keymap.set
 
@@ -20,13 +27,11 @@ map('n', '<C-k>', '<C-w>k')
 map('n', '<C-l>', '<C-w>l')
 
 -- 저장/종료
+-- <leader>w 뒤에 wq/wa 를 두면 <leader>w 단독이 timeoutlen(500ms) 만큼 지연된다.
+-- 가장 자주 누르는 저장/종료는 한 글자로 두고, 변형은 대문자로 분리한다.
 map('n', '<leader>w', ':w<CR>', {desc = 'Save'})
+map('n', '<leader>W', ':wa<CR>', {desc = 'Save all'})
 map('n', '<leader>q', ':q<CR>', {desc = 'Quit'})
-map('n', '<leader>wq', ':wq<CR>', {desc = 'Save and Quit'})
-map('n', '<leader>wa', ':wa<CR>', {desc = 'Save all'})
-
--- 빠른 종료
-map('n', '<leader>qa', ':qa<CR>', {desc = 'Quit all'})
 map('n', '<leader>Q', ':qa!<CR>', {desc = 'Force quit all'})
 
 -- Visual 모드에서 들여쓰기 유지
@@ -45,5 +50,7 @@ map('v', 'p', '"_dP')
 -- 전체 선택
 map('n', '<leader>a', 'ggVG', {desc = 'Select all'})
 
--- 빠른 replace
-map('n', '<leader>s', ':%s/<C-r><C-w>/<C-r><C-w>/gI<Left><Left><Left>', {desc = 'Replace word'})
+-- 빠른 replace (현재 버퍼).
+-- <leader>sr (grug-far, 프로젝트 전체) 과 같은 prefix 를 쓰므로
+-- <leader>s 단독이 아니라 <leader>ss 로 둔다. 단독이면 timeoutlen 만큼 지연된다.
+map('n', '<leader>ss', ':%s/<C-r><C-w>/<C-r><C-w>/gI<Left><Left><Left>', {desc = 'Replace word (buffer)'})

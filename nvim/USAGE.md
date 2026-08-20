@@ -271,12 +271,15 @@ crate 수가 늘어 몇 초씩 멈추기 시작하면 순서대로 시도하세�
 ### 플러그인이 이상함
 
 ```vim
-:Lazy sync        " 재설치
+:Lazy restore     " lazy-lock.json 의 리비전으로 되돌리기 (가장 먼저 시도)
 :Lazy log         " 최근 변경 내역
-:Lazy restore     " lazy-lock.json 의 리비전으로 되돌리기
+:Lazy update      " 의도적으로 업데이트할 때만
 ```
 
-`:Lazy sync` 는 **명시적 핀이 없는 42개 플러그인을 전부 최신으로 올립니다.**
+**`:Lazy sync` 는 쓰지 마세요.** sync 는 lazy-lock.json 을 보지 않고 모든
+플러그인을 브랜치 tip 으로 올린 뒤 lock 을 덮어씁니다. 심볼릭 링크 배포라서
+repo 의 lock 까지 바뀝니다.
+
 업데이트 후에는 `:checkhealth dotfile` 을 돌리세요. 문제가 생기면:
 
 ```bash

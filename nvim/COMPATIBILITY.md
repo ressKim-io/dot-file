@@ -66,19 +66,49 @@ Neovim 코어 쪽 변경은 `:help news` 와 `:help deprecated` 를 봅니다.
 
 ---
 
-## 명시적 버전 핀
+## 버전 고정이 실제로 어떻게 동작하는가
 
-**3개뿐입니다.** 나머지 42개는 브랜치 tip 에 떠 있고 `lazy-lock.json` 의
-커밋 해시로만 고정됩니다.
+**재현성은 `lazy-lock.json` 이 이미 보장합니다.** 45개 전부가 커밋 단위로
+고정돼 있고, 새 머신에서도 그 리비전이 설치됩니다.
+
+lazy.nvim 소스에서 확인한 내용 (`lua/lazy/manage/init.lua`,
+`lua/lazy/core/loader.lua`) 과 격리 환경 실험으로 검증한 결과:
+
+| 동작 | lock 사용? | 결과 |
+|---|---|---|
+| nvim 시작 시 미설치 플러그인 자동 설치 | ✅ | `loader.lua` 가 `install{ lockfile = true }` 로 호출 → **lock 리비전 설치** |
+| `:Lazy restore` | ✅ | lock 리비전으로 정렬 |
+| `:Lazy install` (수동) | ❌ | 단, startup 이 이미 lock 으로 깔아둔 뒤라 실질 영향 없음 |
+| **`:Lazy update`** | ❌ | 브랜치 tip 으로 올리고 **lock 을 덮어씀** |
+| **`:Lazy sync`** | ❌ | clean + install + **update**. 위와 동일 |
+
+즉 `version = "..."` 핀은 재현성을 위한 게 아니라 **"update 가 어디까지
+점프할 수 있는가" 를 제한하는 용도**입니다. 그래서 메이저 버전 경계가
+실제로 깨진 적 있는 것에만 겁니다:
 
 | 플러그인 | 핀 | 이유 |
 |---|---|---|
 | `rustaceanvim` | `version = "^9"` | v9 가 nvim 0.11 지원을 끊음. 0.11 로 내려가면 `^8` |
-| `blink.cmp` | `version = "1.*"` | 메이저 업그레이드를 의도적으로 막음 |
+| `blink.cmp` | `version = "1.*"` | 메이저 업그레이드 차단 |
 | `nvim-treesitter` | `branch = "main"` | `master` 는 아카이브됨 (아래 참고) |
 
-`lazy-lock.json` 은 **"무엇이 설치됐나"의 기록이지 "무엇이 호환되나"가 아닙니다.**
-`:Lazy sync` 는 42개를 전부 최신으로 올립니다.
+나머지에 `version=` 을 붙이는 건 의미가 적습니다. 재현성은 이미 lock 이
+보장하고, 상당수 플러그인은 릴리스 태그 자체를 내지 않습니다.
+
+### 지뢰: 설치 스크립트가 `:Lazy sync` 를 쓰면 안 된다
+
+`install.sh` 는 원래 `nvim --headless "+Lazy! sync" +qa` 를 호출했습니다.
+그러면 새 머신에서:
+
+1. nvim 이 시작하면서 lock 리비전으로 45개를 설치하고 (정상)
+2. 곧바로 `sync` 의 `update` 단계가 전부 브랜치 tip 으로 올린 뒤
+3. `lazy-lock.json` 을 덮어씁니다
+
+심볼릭 링크 배포라서 **repo 의 lock 까지 더럽혀집니다.** 한쪽 머신에서
+검증한 버전 조합이 다른 머신에서 재현되지 않는 실제 원인이 이것입니다.
+
+지금은 `restore` + `clean` 을 씁니다. `:checkhealth dotfile` 이 이 회귀를
+감시합니다.
 
 ---
 
@@ -100,9 +130,9 @@ Neovim 코어 쪽 변경은 `:help news` 와 `:help deprecated` 를 봅니다.
 **`main` 은 태그가 없는 이동 표적입니다.** 현재 `v0.9.3` 태그에서 846커밋 앞.
 인터넷의 `configs.setup` 예제는 전부 master 용이라 그대로 쓰면 안 됩니다.
 
-또한 `:Lazy sync` 가 nvim-treesitter 를 lock 리비전으로 올리기 *전에* config 가
-실행되면 파서가 구 리비전으로 빌드돼 쿼리 버전이 어긋납니다(하이라이팅이 조용히
-죽음). `install.sh` 가 sync 이후 `require('nvim-treesitter').update()` 로 다시
+또한 nvim-treesitter 가 lock 리비전으로 정렬되기 *전에* config 가 실행되면
+파서가 구 리비전으로 빌드돼 쿼리 버전이 어긋납니다(하이라이팅이 조용히 죽음).
+`install.sh` 가 restore 이후 `require('nvim-treesitter').update()` 로 다시
 맞추는 이유입니다.
 
 ### rust-analyzer: 모르는 설정 키를 **경고 없이 무시**
@@ -164,12 +194,14 @@ rust-analyzer --print-config-schema | grep -i <키이름>
 
 ## 업데이트 절차
 
+`:Lazy sync` 를 쓰지 마세요. 업데이트는 `:Lazy update` 로 의도적으로 합니다.
+
 ```bash
 # 1. 되돌릴 지점 확보
 git -C ~/my-file/dot-file status --short nvim/lazy-lock.json   # 깨끗한지 확인
 
-# 2. 업데이트
-nvim -c 'Lazy sync'
+# 2. 업데이트 (lock 이 갱신됩니다)
+nvim -c 'Lazy update'
 
 # 3. 검증 — 이걸 건너뛰지 마세요
 nvim -c 'checkhealth dotfile'

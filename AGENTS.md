@@ -146,10 +146,21 @@ core APIs this config depends on (`vim.lsp.config`, `vim.diagnostic.jump`, ...),
 that no built-in `gr*` keymap has been shadowed, external toolchain presence,
 and whether the config is deployed as a symlink.
 
-**Run it after any `:Lazy sync`.** Only 3 plugins carry an explicit version pin
-(`rustaceanvim ^9`, `blink.cmp 1.*`, `nvim-treesitter branch=main`); the other
-42 float on branch tips. When updating this config's constraints, record the
-source of each claim in `health.lua` so it can be re-verified later.
+**Never use `:Lazy sync`.** Verified against lazy.nvim's source and by
+experiment: only the startup auto-install path (`lua/lazy/core/loader.lua`) and
+`:Lazy restore` pass `lockfile = true`. `:Lazy update` and `:Lazy sync` ignore
+`lazy-lock.json`, move every plugin to its branch tip, and then overwrite the
+lockfile - and because the config is symlinked, that dirties the repo. Use
+`:Lazy update` deliberately, verify, then commit the lockfile; use
+`:Lazy restore` to go back. `install.sh` uses `restore` + `clean`, and
+`:checkhealth dotfile` guards against that regression.
+
+Reproducibility is already guaranteed by `lazy-lock.json` (all 45 plugins pinned
+to a commit). An explicit `version =` pin bounds how far `:Lazy update` may
+jump, so it is only worth adding where a major version actually broke things
+(`rustaceanvim ^9`, `blink.cmp 1.*`, `nvim-treesitter branch=main`). When
+updating this config's constraints, record the source of each claim in
+`health.lua` so it can be re-verified later.
 
 ## Keymap policy (nvim)
 

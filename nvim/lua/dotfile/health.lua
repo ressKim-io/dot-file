@@ -147,28 +147,73 @@ function M.check()
         ":help lsp-defaults 참고" })
   end
 
-  -- 4. 버전 핀
-  h.start("버전 핀 상태")
+  -- 4. 버전 고정
+  --
+  -- 재현성은 lazy-lock.json 이 보장한다. nvim 시작 시의 자동 설치 경로는
+  -- lockfile=true 로 호출되므로(lazy/core/loader.lua) 새 머신에서도 lock
+  -- 리비전이 설치된다. version= 핀은 재현성이 아니라 "update 가 어디까지
+  -- 점프할 수 있는가" 를 제한하는 용도다.
+  --
+  -- 진짜 위험은 :Lazy sync / :Lazy update 다. 이 둘은 lock 을 보지 않고
+  -- 브랜치 tip 으로 올린 뒤 lock 을 덮어쓴다. lock 을 보는 건 :Lazy restore 뿐.
+  h.start("버전 고정")
   local ok_cfg, Config = pcall(require, "lazy.core.config")
   if ok_cfg then
-    local pinned, floating = {}, 0
+    local lockpath = Config.options.lockfile
+    local lf = io.open(lockpath, "r")
+    if lf then
+      local ok_json, lock = pcall(vim.json.decode, lf:read("*a"))
+      lf:close()
+      if ok_json then
+        local n = vim.tbl_count(lock)
+        h.ok(("lazy-lock.json: %d개 플러그인이 커밋 단위로 고정됨"):format(n))
+        h.info("새 머신에서도 이 리비전으로 설치됩니다 (startup 자동 설치가 lock 을 사용)")
+      else
+        h.error(("lazy-lock.json 을 파싱할 수 없습니다: %s"):format(lockpath))
+      end
+    else
+      h.error(("lazy-lock.json 이 없습니다: %s"):format(lockpath),
+        { "재현 가능한 설치가 불가능합니다" })
+    end
+
+    local bounded = {}
     for name, pl in pairs(Config.plugins) do
       if pl.version or pl.commit or pl.tag then
-        table.insert(pinned, ("%s = %s"):format(name, pl.version or pl.tag or pl.commit))
+        table.insert(bounded, ("%s = %s (메이저 업그레이드 차단)"):format(
+          name, pl.version or pl.tag or pl.commit))
       elseif pl.branch then
-        table.insert(pinned, ("%s @ %s (브랜치 tip — 이동 표적)"):format(name, pl.branch))
-      else
-        floating = floating + 1
+        table.insert(bounded, ("%s @ %s 브랜치 (릴리스 태그 없음 — 이동 표적)"):format(name, pl.branch))
       end
     end
-    table.sort(pinned)
-    for _, p in ipairs(pinned) do h.ok(p) end
-    h.warn(("명시적 핀 없이 lazy-lock.json 커밋으로만 고정된 플러그인: %d개"):format(floating),
-      { ":Lazy sync 는 이것들을 전부 최신으로 올립니다",
-        "업데이트 후에는 이 :checkhealth dotfile 을 다시 돌리세요",
-        "문제가 생기면 git checkout nvim/lazy-lock.json 으로 되돌립니다" })
+    table.sort(bounded)
+    for _, b in ipairs(bounded) do h.info(b) end
   else
     h.warn("lazy.nvim 설정을 읽을 수 없습니다")
+  end
+
+  h.info("업데이트는 :Lazy update 로 의도적으로. 끝나면 이 검사를 다시 돌리세요")
+  h.info("되돌리기: git checkout nvim/lazy-lock.json && :Lazy restore")
+
+  -- 4-1. install.sh 가 sync 를 쓰고 있지 않은지
+  --      (sync 는 설치만 하려는 상황에서 lock 을 덮어쓴다)
+  local script = vim.fn.stdpath("config") .. "/install.sh"
+  local sf = io.open(script, "r")
+  if sf then
+    local body = sf:read("*a"); sf:close()
+    -- 주석(#)은 제외한다. 이 파일 자체가 "sync 를 쓰지 마라" 라고 설명하는
+    -- 주석을 담고 있어서, 단순 문자열 검색이면 자기 자신에 걸린다.
+    local invokes_sync = false
+    for line in body:gmatch("[^\n]+") do
+      local code = line:match("^%s*#") and "" or line
+      if code:match("Lazy!?%s+sync") then invokes_sync = true break end
+    end
+    if invokes_sync then
+      h.error("install.sh 가 :Lazy sync 를 호출합니다",
+        { "sync 는 lock 을 무시하고 브랜치 tip 으로 올린 뒤 lock 을 덮어씁니다",
+          "설치 목적이면 restore + clean 을 쓰세요" })
+    else
+      h.ok("install.sh 가 lock 을 덮어쓰지 않습니다 (restore 사용)")
+    end
   end
 
   -- 5. 외부 도구

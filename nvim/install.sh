@@ -452,13 +452,28 @@ echo
 if [[ ! $REPLY =~ ^[Nn]$ ]]; then
   echo "Neovim 실행 중... 플러그인 설치가 완료되면 자동으로 종료됩니다."
   sleep 2
-  nvim --headless "+Lazy! sync" +qa
-  echo "플러그인 설치 완료"
+  # 여기서 :Lazy sync 를 쓰면 안 된다.
+  #
+  #   sync = clean + install + update 인데, update 는 lazy-lock.json 을 보지 않고
+  #   브랜치 tip 으로 올린 뒤 lock 을 덮어쓴다 (lazy.nvim 소스에서 lockfile=true 를
+  #   넘기는 건 restore 뿐이다). 즉 설치 스크립트를 돌리는 것만으로 검증된 버전
+  #   조합이 날아가고, 심볼릭 링크 배포라서 repo 의 lock 까지 더럽혀진다.
+  #
+  # 필요한 건 이것뿐이다:
+  #   - 미설치 플러그인 : nvim 시작 시 lazy 가 자동 설치한다.
+  #                       이 경로는 lockfile=true 로 호출되므로 lock 리비전이 설치된다.
+  #   - restore         : 이미 설치돼 있던 것들을 lock 리비전으로 정렬
+  #   - clean           : 설정에서 빠진 플러그인 제거
+  #
+  # 업데이트는 의도적으로 할 때만 한다 (nvim/COMPATIBILITY.md 의 업데이트 절차).
+  nvim --headless "+Lazy! restore" +qa
+  nvim --headless "+Lazy! clean" +qa
+  echo "플러그인 설치 완료 (lazy-lock.json 리비전 기준)"
 
-  # treesitter 파서는 lazy sync 가 nvim-treesitter 를 lazy-lock.json 리비전으로
-  # 업데이트하기 *전에* config 가 실행되면서 구 리비전으로 빌드될 수 있다.
-  # 그러면 파서와 쿼리 버전이 어긋나 하이라이팅이 조용히 죽는다
-  # (treesitter.lua 의 pcall 이 에러를 삼킴). sync 이후 리비전을 다시 맞춘다.
+  # treesitter 파서는 nvim-treesitter 가 lock 리비전으로 정렬되기 *전에* config 가
+  # 실행되면서 구 리비전으로 빌드될 수 있다. 그러면 파서와 쿼리 버전이 어긋나
+  # 하이라이팅이 조용히 죽는다 (treesitter.lua 의 pcall 이 에러를 삼킴).
+  # restore 이후 리비전을 다시 맞춘다.
   echo "treesitter 파서 리비전 동기화 중... (수 분 걸릴 수 있습니다)"
   nvim --headless -c "lua require('nvim-treesitter').update():wait(600000)" -c "qa" || true
   echo "treesitter 파서 동기화 완료"

@@ -126,6 +126,17 @@ else
   fi
 fi
 
+# GOTOOLCHAIN 고정
+# 기본값(auto)은 go.mod/go.work 의 go/toolchain 지시자가 로컬 버전보다 높으면
+# go 명령 실행 시(빌드뿐 아니라 IDE 의 gopls/인덱싱 호출 포함) 새 버전을 자동
+# 다운로드해서 전환한다. IDE 에서 프로젝트를 열 때마다 의도치 않게 다운로드가
+# 발생하며 방해가 되므로, 로컬에 설치된 버전으로 고정한다.
+# 참고: https://go.dev/doc/toolchain
+if command -v go &> /dev/null; then
+  go env -w GOTOOLCHAIN=local
+  echo "✅ GOTOOLCHAIN 고정: local ($(go version | awk '{print $3}'))"
+fi
+
 echo ""
 
 # ========================================
@@ -360,5 +371,7 @@ echo ""
 echo "💡 주의:"
 echo "   - 새 터미널을 열거나 'source ~/.zshrc' (또는 ~/.bashrc)를 실행하세요."
 echo "   - Go: /usr/local/go/bin 과 ~/go/bin 이 PATH에 추가되었습니다."
+echo "   - Go: GOTOOLCHAIN=local 로 고정되어 IDE/빌드 시 자동 버전 업그레이드가 없습니다."
+echo "     (go.mod 가 더 높은 go 버전을 요구하면 에러가 나며, 그때만 수동으로 Go 를 올리세요)"
 echo "   - Node.js: nvm을 사용하여 설치되었습니다."
 echo ""

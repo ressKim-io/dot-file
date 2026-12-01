@@ -137,6 +137,21 @@ sudo apt-get install -y curl wget git build-essential
 > v3 가정 차트를 사용 중이라면 [Helm 4 마이그레이션 가이드](https://helm.sh/docs/topics/v3_v4_migration/)를 확인하고,
 > 명시적으로 v3가 필요하면 `helm-v3` 별칭 또는 별도 바이너리 설치를 권장합니다.
 
+### Go 툴체인 버전 고정 (GOTOOLCHAIN)
+
+Go 1.21+ 는 기본값(`GOTOOLCHAIN=auto`)이 `go.mod`/`go.work` 의 `go`/`toolchain`
+지시자를 보고 로컬 버전보다 높으면 **자동으로 새 버전을 다운로드해서 전환**한다.
+이게 IDE(예: IntelliJ/GoLand)에서 프로젝트를 열거나 인덱싱할 때마다 의도치 않은
+다운로드/전환으로 이어져 방해가 되므로, `install-runtimes.sh` 는 Go 설치 후
+`go env -w GOTOOLCHAIN=local` 로 로컬 설치 버전에 고정한다.
+
+- 이후 `go.mod` 가 로컬보다 높은 버전을 요구하면 자동 다운로드 대신 **에러**가 난다
+  (`go: go.mod requires go >= X.Y; you are running go A.B`).
+- 그 프로젝트만 최신 버전이 필요하면 `GOTOOLCHAIN=auto go build ...` 처럼 그때만
+  풀어주거나, Go 자체를 수동으로 올린 뒤(`brew upgrade go`) 다시 `go env -w
+  GOTOOLCHAIN=local` 로 고정하면 된다.
+- 참고: https://go.dev/doc/toolchain
+
 ### 공식 설치 방법 사용
 
 - **asdf 같은 버전 관리자 없이** 각 도구의 공식 설치 방법 사용

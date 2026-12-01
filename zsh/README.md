@@ -70,10 +70,39 @@ kn default                 # 네임스페이스 전환
 설치 스크립트가 자동으로:
 - ✅ OS 감지 (Mac/Linux)
 - ✅ Zsh 설치 (필요시)
+- ✅ ~/.zshrc 관리 블록 생성 (레포 zsh/.zshrc 를 source)
 - ✅ Oh-My-Zsh 설치
-- ✅ .zshrc 적용
 - ✅ zsh-syntax-highlighting 설치 (선택)
-- ✅ 기본 쉘 변경 (선택)
+- ✅ 기본 쉘 변경 (선택, passwd 기준으로 판별)
+
+모든 질문에 기본값으로 답하려면 `ASSUME_YES=1 ./install.sh`.
+
+---
+
+## 🧩 배포 방식: ~/.zshrc 관리 블록
+
+`~/.zshrc` 는 **이 머신의 파일**이고, 맨 위의 관리 블록 하나가 레포 설정을 불러온다.
+
+```zsh
+# >>> dot-file >>> (zsh/install.sh 가 관리 - 이 블록은 직접 고치지 마세요)
+# 레포의 zsh/.zshrc 를 불러온다. 이 머신에서만 쓰는 설정은 블록 아래에 적는다.
+[ -f "/path/to/dot-file/zsh/.zshrc" ] && source "/path/to/dot-file/zsh/.zshrc"
+# <<< dot-file <<<
+
+# ↓ 여기부터는 이 머신 전용 (설치 스크립트를 다시 돌려도 지워지지 않는다)
+command -v mise &> /dev/null && eval "$(mise activate zsh)"
+```
+
+- 레포의 `zsh/.zshrc` 를 고치면 **새 셸부터 바로 반영**된다 (`nvim/` 심볼릭 링크와 같은 방식).
+- 모듈 설치기(git·aws·docker·ai)나 다른 도구(rustup, mise 등)가 `~/.zshrc` 에 추가한
+  줄은 블록 아래에 남고, `install.sh` 를 다시 실행해도 지워지지 않는다.
+- PATH(Go, nvm, cargo, krew, ~/.local/bin)는 레포 `zsh/.zshrc` 가 관리한다.
+  prerequisites 스크립트는 `~/.zshrc` 에 PATH 를 쓰지 않는다.
+
+### 예전 방식(.zshrc 전체 복사)에서 넘어올 때
+
+`install.sh` 를 다시 실행하면 기존 `~/.zshrc` 를 백업하고 관리 블록으로 바꾼 뒤,
+**레포 .zshrc 에 없는 줄**을 화면에 보여준다. 이 머신에 필요한 것만 블록 아래로 옮기면 된다.
 
 ---
 
@@ -88,11 +117,11 @@ sudo apt-get install -y zsh
 # 2. Oh-My-Zsh 설치
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
 
-# 3. .zshrc 복사
-cp .zshrc ~/.zshrc
+# 3. ~/.zshrc 에 레포 설정을 불러오는 줄 추가 (레포 경로에 맞게)
+echo '[ -f "$HOME/dotfiles/zsh/.zshrc" ] && source "$HOME/dotfiles/zsh/.zshrc"' >> ~/.zshrc
 
 # 4. 기본 쉘 변경
-chsh -s $(which zsh)
+sudo chsh -s "$(which zsh)" "$(id -un)"
 
 # 5. 로그아웃 후 다시 로그인
 ```
@@ -105,8 +134,8 @@ zsh --version
 # 2. Oh-My-Zsh 설치
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
 
-# 3. .zshrc 복사
-cp .zshrc ~/.zshrc
+# 3. ~/.zshrc 에 레포 설정을 불러오는 줄 추가 (레포 경로에 맞게)
+echo '[ -f "$HOME/my-file/dot-file/zsh/.zshrc" ] && source "$HOME/my-file/dot-file/zsh/.zshrc"' >> ~/.zshrc
 
 # 4. zsh-syntax-highlighting 설치
 brew install zsh-syntax-highlighting
@@ -180,7 +209,15 @@ prod()     # 프로덕션 (확인 후 전환)
 - NVM (Node Version Manager)
 - Go 경로 설정
 - zsh-syntax-highlighting (플러그인)
-- 터미널 색상 최적화
+- `BROWSER` → Windows `explorer.exe` (Ubuntu 26.04 에는 wslu/wslview 가 없음).
+  SSH 로 들어온 세션에서는 설정하지 않는다: `/mnt/c` 가 PATH 에 없고 브라우저가 원격 PC
+  화면에 뜨기 때문. 그때 `gh auth login` 은 URL·코드를 출력하므로 접속한 쪽 브라우저에서 연다.
+
+**공통:**
+- `TERM` 보정: 접속한 터미널의 terminfo 가 이 머신에 없을 때만 `xterm-256color` 로 바꾼다
+  (예전처럼 무조건 덮어쓰면 tmux 안의 `tmux-256color` 까지 바뀌어 이탤릭·undercurl 이 깨진다).
+  원격 호스트에 Ghostty terminfo 설치: `infocmp -x xterm-ghostty | ssh <host> -- tic -x -`
+- Rust: `~/.cargo/env` 로드 (cargo, rust-analyzer)
 
 ### 4. 커스텀 프롬프트
 
@@ -235,11 +272,12 @@ $ prod
 
 ### Zsh가 기본 쉘로 변경되지 않음
 ```bash
-# 현재 쉘 확인
-echo $SHELL
+# 로그인 쉘 확인 ($SHELL 은 chsh 직후에도 같은 세션에선 옛 값이다)
+getent passwd "$(id -un)" | cut -d: -f7          # Linux
+dscl . -read "/Users/$(id -un)" UserShell        # macOS
 
 # 수동으로 변경
-chsh -s $(which zsh)
+sudo chsh -s "$(which zsh)" "$(id -un)"
 
 # /etc/shells에 zsh 추가 (필요시)
 echo $(which zsh) | sudo tee -a /etc/shells
@@ -335,6 +373,9 @@ plugins=(git zsh-autosuggestions)
 
 ## 📝 업데이트 내역
 
+- 2026.12.01: ~/.zshrc 를 덮어쓰지 않고 관리 블록으로 레포 .zshrc 를 source 하도록 변경.
+  TERM 강제 설정 제거(terminfo 없을 때만 폴백), cargo env 로드, WSL BROWSER,
+  zsh 에서 동작하지 않던 prod()/kubectx_safe() 확인 프롬프트 수정
 - 2024.10.23: AWS 설정을 별도 모듈로 분리
 - 2024.10.23: 초기 버전 생성
 - Mac/WSL 자동 분기 지원

@@ -5,19 +5,20 @@
 #
 set -e
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
 MARKER="# 로컬 LLM 비서 (ollama + aider) 환경"
 
-# --- 쉘 감지 ---
-CURRENT_SHELL=$(basename "$SHELL")
-if [ "$CURRENT_SHELL" = "zsh" ]; then
-  RC_FILE="$HOME/.zshrc"
-elif [ "$CURRENT_SHELL" = "bash" ]; then
-  RC_FILE="$HOME/.bashrc"
-else
-  echo "❌ 지원하지 않는 쉘: $CURRENT_SHELL (zsh/bash 만 지원)"
-  exit 1
-fi
+# --- 쉘 감지: passwd 의 로그인 셸 기준 ($SHELL 은 chsh 직후에도 같은 세션에선 bash 다) ---
+CURRENT_SHELL="$(login_shell)"
+case "$CURRENT_SHELL" in
+  zsh|bash) RC_FILE="$(login_shell_rc)" ;;
+  *)
+    echo "❌ 지원하지 않는 쉘: $CURRENT_SHELL (zsh/bash 만 지원)"
+    exit 1
+    ;;
+esac
 
 echo "=========================================="
 echo "🤖 로컬 LLM 비서 설치  (쉘: $CURRENT_SHELL)"
@@ -43,7 +44,7 @@ echo "▶ aider 설정 설치..."
 mkdir -p "$HOME/.aider"
 backup_copy() {  # $1=src  $2=dst
   if [ -f "$2" ] && ! cmp -s "$1" "$2"; then
-    cp "$2" "$2.backup.$(date +%Y%m%d_%H%M%S)"
+    backup_file "$2" >/dev/null
     echo "  💾 기존 $2 백업"
   fi
   cp "$1" "$2"
@@ -59,7 +60,9 @@ echo "▶ $RC_FILE 설정..."
 if grep -qF "$MARKER" "$RC_FILE" 2>/dev/null; then
   echo "  ⏩ 이미 설정되어 있음 (건너뜀)"
 else
-  cp "$RC_FILE" "$RC_FILE.backup.$(date +%Y%m%d_%H%M%S)"
+  if [ -f "$RC_FILE" ]; then
+    backup_file "$RC_FILE" >/dev/null
+  fi
   cat >> "$RC_FILE" << EOF
 
 # ========================================

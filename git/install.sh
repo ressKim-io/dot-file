@@ -2,6 +2,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "🚀 Git 글로벌 설정 시작"
 echo "=========================================="
@@ -25,8 +29,7 @@ echo ""
 
 GITCONFIG="$HOME/.gitconfig"
 if [ -f "$GITCONFIG" ]; then
-  BACKUP_FILE="${GITCONFIG}.backup.$(date +%Y%m%d_%H%M%S)"
-  cp "$GITCONFIG" "$BACKUP_FILE"
+  BACKUP_FILE="$(backup_file "$GITCONFIG")"
   echo "💾 .gitconfig 백업: $BACKUP_FILE"
 fi
 
@@ -118,39 +121,29 @@ echo "✅ git config 적용 완료"
 echo ""
 
 # ========================================
-# 6. 셸 alias 통합 (.zshrc / .bashrc)
+# 6. 셸 alias 통합 (로그인 셸의 rc 파일)
 # ========================================
+# passwd 의 로그인 셸 기준. 예전에는 $SHELL 로 판별해서, zsh/install.sh 의 chsh 직후
+# 같은 세션에서 실행하면 zsh 를 쓰는데도 ~/.bashrc 에 등록됐다 (WSL 클린 설치에서 확인).
 
-CURRENT_SHELL=$(basename "$SHELL")
-if [ "$CURRENT_SHELL" = "zsh" ]; then
-  RC_FILE="$HOME/.zshrc"
-elif [ "$CURRENT_SHELL" = "bash" ]; then
-  RC_FILE="$HOME/.bashrc"
+RC_FILE="$(login_shell_rc)"
+ALIAS_LINE="[ -f \"$SCRIPT_DIR/git-aliases.sh\" ] && source \"$SCRIPT_DIR/git-aliases.sh\""
+
+if grep -q "git-aliases.sh" "$RC_FILE" 2>/dev/null; then
+  echo "✅ git-aliases.sh가 이미 ${RC_FILE}에 등록되어 있습니다."
 else
-  echo "⚠️  지원하지 않는 쉘($CURRENT_SHELL). 셸 alias는 수동으로 source 하세요:"
-  echo "   source $(cd "$(dirname "$0")" && pwd)/git-aliases.sh"
-  RC_FILE=""
-fi
-
-if [ -n "$RC_FILE" ] && [ -f "$RC_FILE" ]; then
-  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-  ALIAS_LINE="[ -f \"$SCRIPT_DIR/git-aliases.sh\" ] && source \"$SCRIPT_DIR/git-aliases.sh\""
-
-  if grep -q "git-aliases.sh" "$RC_FILE"; then
-    echo "✅ git-aliases.sh가 이미 $RC_FILE에 등록되어 있습니다."
-  else
-    BACKUP_RC="${RC_FILE}.backup.$(date +%Y%m%d_%H%M%S)"
-    cp "$RC_FILE" "$BACKUP_RC"
+  if [ -f "$RC_FILE" ]; then
+    BACKUP_RC="$(backup_file "$RC_FILE")"
     echo "💾 $RC_FILE 백업: $BACKUP_RC"
-    {
-      echo ""
-      echo "# ========================================"
-      echo "# Git 셸 alias (gst/gco/gp 등)"
-      echo "# ========================================"
-      echo "$ALIAS_LINE"
-    } >> "$RC_FILE"
-    echo "✅ git-aliases.sh를 $RC_FILE에 등록했습니다."
   fi
+  {
+    echo ""
+    echo "# ========================================"
+    echo "# Git 셸 alias (gst/gco/gp 등)"
+    echo "# ========================================"
+    echo "$ALIAS_LINE"
+  } >> "$RC_FILE"
+  echo "✅ git-aliases.sh를 ${RC_FILE}에 등록했습니다."
 fi
 
 echo ""
@@ -174,5 +167,5 @@ echo "   git lg            # graph + oneline 로그"
 echo "   gst               # 셸에서 status (새 셸 또는 source 후)"
 echo ""
 echo "🔄 셸 alias 즉시 적용:"
-[ -n "$RC_FILE" ] && echo "   source $RC_FILE"
+echo "   exec $(login_shell)"
 echo ""

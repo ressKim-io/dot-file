@@ -2,6 +2,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "🐳 Docker 셸 단축어 설치"
 echo "=========================================="
@@ -28,19 +32,19 @@ fi
 echo ""
 
 # ========================================
-# 2. 셸 감지
+# 2. 셸 감지 (passwd 의 로그인 셸 기준)
 # ========================================
+# $SHELL 은 chsh 직후에도 같은 세션에선 bash 라서 쓰지 않는다.
 
-CURRENT_SHELL=$(basename "$SHELL")
-if [ "$CURRENT_SHELL" = "zsh" ]; then
-  RC_FILE="$HOME/.zshrc"
-elif [ "$CURRENT_SHELL" = "bash" ]; then
-  RC_FILE="$HOME/.bashrc"
-else
-  echo "❌ 지원하지 않는 쉘($CURRENT_SHELL). 수동 source:"
-  echo "   source $(cd "$(dirname "$0")" && pwd)/docker-aliases.sh"
-  exit 1
-fi
+CURRENT_SHELL="$(login_shell)"
+case "$CURRENT_SHELL" in
+  zsh|bash) RC_FILE="$(login_shell_rc)" ;;
+  *)
+    echo "❌ 지원하지 않는 쉘($CURRENT_SHELL). 수동 source:"
+    echo "   source $SCRIPT_DIR/docker-aliases.sh"
+    exit 1
+    ;;
+esac
 
 echo "✅ 감지된 쉘: $CURRENT_SHELL ($RC_FILE)"
 echo ""
@@ -49,16 +53,16 @@ echo ""
 # 3. .zshrc / .bashrc에 source 라인 추가
 # ========================================
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ALIAS_FILE="$SCRIPT_DIR/docker-aliases.sh"
 ALIAS_LINE="[ -f \"$ALIAS_FILE\" ] && source \"$ALIAS_FILE\""
 
-if grep -q "docker-aliases.sh" "$RC_FILE"; then
-  echo "✅ docker-aliases.sh가 이미 $RC_FILE에 등록되어 있습니다."
+if grep -q "docker-aliases.sh" "$RC_FILE" 2>/dev/null; then
+  echo "✅ docker-aliases.sh가 이미 ${RC_FILE}에 등록되어 있습니다."
 else
-  BACKUP_RC="${RC_FILE}.backup.$(date +%Y%m%d_%H%M%S)"
-  cp "$RC_FILE" "$BACKUP_RC"
-  echo "💾 $RC_FILE 백업: $BACKUP_RC"
+  if [ -f "$RC_FILE" ]; then
+    BACKUP_RC="$(backup_file "$RC_FILE")"
+    echo "💾 $RC_FILE 백업: $BACKUP_RC"
+  fi
   {
     echo ""
     echo "# ========================================"
@@ -66,7 +70,7 @@ else
     echo "# ========================================"
     echo "$ALIAS_LINE"
   } >> "$RC_FILE"
-  echo "✅ docker-aliases.sh를 $RC_FILE에 등록했습니다."
+  echo "✅ docker-aliases.sh를 ${RC_FILE}에 등록했습니다."
 fi
 
 echo ""

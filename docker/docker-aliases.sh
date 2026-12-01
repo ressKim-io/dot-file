@@ -88,11 +88,14 @@ drmall() {
     echo "삭제할 컨테이너가 없습니다."
     return 0
   fi
-  echo "⚠️  $count개 컨테이너를 모두 삭제합니다."
+  echo "⚠️  ${count}개 컨테이너를 모두 삭제합니다."
   docker ps -a --format "  - {{.Names}} ({{.Status}})"
-  read -r -p "정말 삭제하시겠습니까? (y/N): " confirm
+  # printf + read -r: zsh 의 read -p 는 "코프로세스에서 읽기"라 입력을 못 받는다
+  printf '%s' "정말 삭제하시겠습니까? (y/N): "
+  read -r confirm
   if [ "$confirm" = "y" ] || [ "$confirm" = "Y" ]; then
-    docker rm -f "$(docker ps -aq)"
+    # "$(docker ps -aq)" 는 ID 들이 한 인자로 묶여 2개 이상이면 실패한다 → xargs 로 나눠 넘긴다
+    docker ps -aq | xargs docker rm -f
     echo "✅ 삭제 완료"
   else
     echo "❌ 취소"

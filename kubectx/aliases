@@ -28,8 +28,10 @@ function stg() {
 }
 
 # 프로덕션 환경 (확인 포함)
+# 확인 프롬프트는 printf + read -r: zsh 의 read -p 는 "코프로세스에서 읽기"라
+# 입력을 못 받고(-p: no coprocess) 항상 취소됐다. 이 방식은 zsh·bash 모두 동작한다.
 function prod() {
-  read -p "⚠️  프로덕션으로 전환합니다. 계속하시겠습니까? (y/N): " confirm
+  printf '%s' "⚠️  프로덕션으로 전환합니다. 계속하시겠습니까? (y/N): "; read -r confirm
   if [[ "$confirm" == "y" ]]; then
     kubectx prod-cluster
     kubens production
@@ -46,7 +48,7 @@ function prod() {
 
 function kubectx_safe() {
   if [[ "$1" == *"prod"* ]] || [[ "$1" == *"production"* ]]; then
-    read -p "⚠️  프로덕션으로 전환합니다. 계속하시겠습니까? (y/N): " confirm
+    printf '%s' "⚠️  프로덕션으로 전환합니다. 계속하시겠습니까? (y/N): "; read -r confirm
     if [[ "$confirm" == "y" ]]; then
       kubectx "$1"
     else

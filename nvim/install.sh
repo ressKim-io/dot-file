@@ -2,6 +2,11 @@
 
 set -e
 
+# SCRIPT_DIR 은 cd 하기 전에(맨 위에서) 계산한다. $0 가 상대경로일 수 있다.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "Neovim IDE 설정 시작"
 echo "=========================================="
@@ -18,20 +23,8 @@ esac
 echo "감지된 OS: $MACHINE"
 echo ""
 
-# 셸 RC 파일 감지
-# 이 스크립트는 bash 로 실행되므로 $BASH_VERSION 은 항상, $ZSH_VERSION 은 절대
-# 세팅되지 않는다. 따라서 실행 셸이 아니라 사용자의 로그인 셸($SHELL)로 판별한다.
-detect_shell_rc() {
-  case "$(basename "${SHELL:-}")" in
-    zsh)  echo "$HOME/.zshrc" ;;
-    bash) echo "$HOME/.bashrc" ;;
-    *)    echo "$HOME/.profile" ;;
-  esac
-}
-
-SHELL_RC="$(detect_shell_rc)"
-echo "셸 설정 파일: $SHELL_RC"
-echo ""
+# 이 스크립트는 셸 rc 파일을 수정하지 않는다.
+# (TERM 은 레포 zsh/.zshrc 가 필요할 때만 보정하고, PATH 도 레포 .zshrc 가 관리한다)
 
 # ========================================
 # 1. Neovim 설치 (0.12+ 필수 - rustaceanvim v9 요구사항)
@@ -106,27 +99,9 @@ install_neovim_linux() {
   rm -rf "$TEMP_DIR"
 }
 
-install_build_tools_linux() {
-  # treesitter 파서는 런타임에 C로 컴파일되므로 gcc/make 필수
-  if command -v gcc &> /dev/null && command -v make &> /dev/null; then
-    return 0
-  fi
-
-  echo "  C 컴파일러 설치 중 (treesitter 파서 빌드용)..."
-  if command -v apt-get &> /dev/null; then
-    sudo apt-get install -y build-essential
-  elif command -v yum &> /dev/null; then
-    sudo yum groupinstall -y "Development Tools"
-  elif command -v dnf &> /dev/null; then
-    sudo dnf groupinstall -y "Development Tools"
-  else
-    echo "  경고: 패키지 매니저 감지 실패. gcc를 수동으로 설치하세요."
-  fi
-}
-
-# Linux에서는 nvim 버전과 무관하게 treesitter 파서 빌드 도구가 필요
+# treesitter 파서는 런타임에 C로 컴파일되므로 cc/make 필수 (lib/common.sh)
 if [ "$MACHINE" = "Linux" ]; then
-  install_build_tools_linux
+  ensure_c_toolchain || true
 fi
 
 if check_nvim_version; then
@@ -170,7 +145,6 @@ echo "=========================================="
 echo " 2. 설정 배포 (심볼릭 링크)"
 echo "=========================================="
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 NVIM_CONFIG_DIR="$HOME/.config/nvim"
 
 # 필수 파일 검증 (링크 걸기 전에)
@@ -204,29 +178,9 @@ echo "설정 배포 완료: $NVIM_CONFIG_DIR -> $SCRIPT_DIR"
 echo "  (repo를 수정하면 install.sh 재실행 없이 즉시 반영됩니다)"
 echo ""
 
-# ========================================
-# 3. 터미널 커서 설정
-# ========================================
-
-echo "터미널 커서 설정 수정 중..."
-
-if ! grep -q "export TERM=" "$SHELL_RC" 2>/dev/null; then
-    echo "" >> "$SHELL_RC"
-    echo "# Neovim 커서 문제 해결" >> "$SHELL_RC"
-    echo "export TERM=xterm-256color" >> "$SHELL_RC"
-fi
-
-if [ -f "$HOME/.tmux.conf" ]; then
-    if ! grep -q "set -g default-terminal" "$HOME/.tmux.conf"; then
-        echo "" >> "$HOME/.tmux.conf"
-        echo "# Neovim 커서 문제 해결" >> "$HOME/.tmux.conf"
-        echo "set -g default-terminal \"screen-256color\"" >> "$HOME/.tmux.conf"
-        echo "set -s escape-time 0" >> "$HOME/.tmux.conf"
-    fi
-fi
-
-echo "터미널 설정 완료"
-echo ""
+# 예전에는 여기서 셸 rc 에 `export TERM=xterm-256color` 를, ~/.tmux.conf 에
+# `default-terminal "screen-256color"` 를 덧붙였다. TERM 을 강제하면 tmux 안의
+# tmux-256color 를 덮어써 이탤릭·undercurl 이 깨지고, tmux 설정은 tmux 모듈이 관리한다.
 
 # ========================================
 # 4. 필수 종속성 설치
@@ -242,7 +196,7 @@ if ! command -v rg &> /dev/null; then
     if [ "$MACHINE" = "Mac" ]; then
         brew install ripgrep
     elif command -v apt-get &> /dev/null; then
-        sudo apt-get install -y ripgrep
+        apt_install ripgrep
     elif command -v yum &> /dev/null; then
         sudo yum install -y ripgrep
     fi
@@ -254,7 +208,7 @@ if ! command -v fd &> /dev/null; then
     if [ "$MACHINE" = "Mac" ]; then
         brew install fd
     elif command -v apt-get &> /dev/null; then
-        sudo apt-get install -y fd-find
+        apt_install fd-find
         sudo ln -sf "$(which fdfind)" /usr/local/bin/fd 2>/dev/null || true
     fi
 fi
@@ -271,10 +225,13 @@ if ! command -v lazygit &> /dev/null; then
           x86_64) LG_ARCH="x86_64" ;;
           aarch64|arm64) LG_ARCH="arm64" ;;
         esac
-        curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/latest/download/lazygit_${LAZYGIT_VERSION}_Linux_${LG_ARCH}.tar.gz"
-        tar xf lazygit.tar.gz lazygit
-        sudo install lazygit /usr/local/bin
-        rm -f lazygit lazygit.tar.gz
+        # 임시 디렉토리에서 받는다 (예전엔 현재 디렉토리 = 레포에 파일을 남겼고, -f 가 없어
+        # 다운로드 실패 시 404 페이지를 tar 로 풀려다 실패했다)
+        LG_TMP="$(mktemp -d)"
+        fetch "https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}/lazygit_${LAZYGIT_VERSION}_Linux_${LG_ARCH}.tar.gz" "$LG_TMP/lazygit.tar.gz"
+        tar xf "$LG_TMP/lazygit.tar.gz" -C "$LG_TMP" lazygit
+        sudo install "$LG_TMP/lazygit" /usr/local/bin
+        rm -rf "$LG_TMP"
         echo "  lazygit 설치 완료"
     fi
 fi
@@ -286,7 +243,7 @@ if ! command -v shellcheck &> /dev/null; then
     if [ "$MACHINE" = "Mac" ]; then
         brew install shellcheck
     elif command -v apt-get &> /dev/null; then
-        sudo apt-get install -y shellcheck
+        apt_install shellcheck
     fi
 fi
 
@@ -347,6 +304,15 @@ install_nerd_font() {
   local FONT_NAME="JetBrainsMono"
   local FONT_DIR
 
+  # WSL 은 화면을 Windows 쪽 터미널이 그리므로 WSL 안에 설치한 폰트는 쓰이지 않는다.
+  if is_wsl; then
+    echo "  WSL: 폰트는 Windows 쪽에 설치하세요 (WSL 안의 폰트는 쓰이지 않음)."
+    echo "  - https://www.nerdfonts.com/font-downloads 에서 JetBrainsMono 를 받아 Windows 에 설치"
+    echo "  - Windows Terminal > 설정 > 프로필 > 모양 > 글꼴: 'JetBrainsMono Nerd Font'"
+    echo "  - 맥에서 SSH 로 접속한다면 맥 터미널에 폰트가 있으면 된다"
+    return 0
+  fi
+
   if [ "$MACHINE" = "Mac" ]; then
     FONT_DIR="$HOME/Library/Fonts"
   else
@@ -363,10 +329,9 @@ install_nerd_font() {
 
   echo "  $FONT_NAME Nerd Font 다운로드 중..."
   TEMP_DIR=$(mktemp -d)
-  curl -fsSL -o "$TEMP_DIR/font.zip" \
-    "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${FONT_NAME}.zip"
 
-  if [ $? -eq 0 ]; then
+  # (예전엔 curl 다음 줄에서 $? 를 봤는데, set -e 때문에 실패하면 그 전에 종료돼 else 가 죽은 코드였다)
+  if fetch "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${FONT_NAME}.zip" "$TEMP_DIR/font.zip"; then
     unzip -qo "$TEMP_DIR/font.zip" -d "$TEMP_DIR/fonts"
     # ttf/otf 파일만 복사
     find "$TEMP_DIR/fonts" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
@@ -418,17 +383,19 @@ if command -v npm &> /dev/null; then
     fi
   fi
 
-  NPM_PREFIX="$HOME/.npm-global"
-  if [ ! -d "$NPM_PREFIX" ]; then
+  # npm 전역 설치 경로(prefix)에 쓰기 권한이 없을 때만(시스템 node: /usr 등) 사용자 디렉토리로 바꾼다.
+  # nvm·mise·Homebrew 의 node 는 prefix 가 이미 사용자 소유라 필요 없다. 특히 nvm 은
+  # ~/.npmrc 의 prefix 설정과 충돌해 셸을 열 때마다 경고를 낸다
+  # ("Your user's .npmrc file has a globalconfig and/or a prefix setting...").
+  # PATH 는 레포 zsh/.zshrc 가 ~/.npm-global/bin 이 있을 때만 추가한다.
+  NPM_CURRENT_PREFIX="$(npm config get prefix 2>/dev/null || true)"
+  if [ -n "$NPM_CURRENT_PREFIX" ] && [ ! -w "$NPM_CURRENT_PREFIX" ]; then
+    NPM_PREFIX="$HOME/.npm-global"
     mkdir -p "$NPM_PREFIX"
     npm config set prefix "$NPM_PREFIX"
-
-    if ! grep -q "npm-global/bin" "$SHELL_RC" 2>/dev/null; then
-      echo "" >> "$SHELL_RC"
-      echo "# npm global packages" >> "$SHELL_RC"
-      echo "export PATH=\"$NPM_PREFIX/bin:\$PATH\"" >> "$SHELL_RC"
-      echo "  PATH 업데이트됨. 터미널을 재시작하거나 'source $SHELL_RC' 실행하세요."
-    fi
+    echo "  npm 전역 prefix → $NPM_PREFIX ($NPM_CURRENT_PREFIX 에 쓰기 권한이 없음)"
+  else
+    echo "  npm 전역 prefix 쓰기 가능: ${NPM_CURRENT_PREFIX:-알 수 없음} (변경 안 함)"
   fi
 fi
 
@@ -447,9 +414,18 @@ echo "Neovim을 처음 실행하면 lazy.nvim이 자동으로 플러그인을 �
 echo "Mason이 LSP 서버, DAP 어댑터, 린터, 포맷터를 자동 관리합니다."
 echo ""
 
-read -p "지금 Neovim을 실행하여 플러그인을 설치하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
+if ask "지금 Neovim을 실행하여 플러그인을 설치하시겠습니까?" Y; then
+  # Mason 의 go·npm 기반 패키지(gopls, gofumpt, goimports, prettier, pyright 등)는 설치할 때
+  # go·npm 을 PATH 에서 찾는다. prerequisites 직후 같은 셸(재로그인 전)이나 비대화형 셸에서는
+  # PATH 에 없어 조용히 실패했다 (mason.log: Could not find executable "go" in PATH).
+  # prerequisites 가 설치하는 위치를 PATH 에 넣는다.
+  for d in /usr/local/go/bin "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME"/.nvm/versions/node/*/bin; do
+    if [ -d "$d" ]; then
+      PATH="$d:$PATH"
+    fi
+  done
+  export PATH
+
   echo "Neovim 실행 중... 플러그인 설치가 완료되면 자동으로 종료됩니다."
   sleep 2
   # 여기서 :Lazy sync 를 쓰면 안 된다.
@@ -479,17 +455,35 @@ if [[ ! $REPLY =~ ^[Nn]$ ]]; then
   echo "treesitter 파서 동기화 완료"
 
   # Mason 도구 설치.
+  #  - LSP 서버 : lua/plugins/lsp.lua 의 mason-lspconfig ensure_installed 와 같은 목록
+  #               (mason 패키지 이름. 서버를 추가하면 둘 다 고친다).
+  #               ensure_installed 는 처음 파일을 열 때 비동기로 설치해서, 여기서 미리 깔지
+  #               않으면 새 PC 는 설치 직후 LSP 가 하나도 없었다 (:checkhealth 의 "gopls 없음").
   #  - codelldb : Rust/C/C++ 디버그 어댑터. rustaceanvim 이 mason 레지스트리에서
   #               절대경로로 찾아 rt_lldb 어댑터를 자동 구성한다.
   #  - 포매터/린터 : conform.nvim 과 nvim-lint 가 참조하는 것들.
   #               이걸 안 깔면 저장해도 포맷이 안 되고 린트가 조용히 실패한다.
   #               (rust 는 rust-analyzer 가 rustfmt/clippy 를 직접 물고 있어 제외)
+  LSP_PACKAGES="gopls pyright terraform-ls yaml-language-server bash-language-server dockerfile-language-server lua-language-server"
   MASON_TOOLS="codelldb gofumpt goimports golangci-lint stylua shfmt shellcheck hadolint yamllint tflint prettier black isort ruff"
-  echo "Mason 도구 설치 중: $MASON_TOOLS"
+  echo "Mason 설치 중: $LSP_PACKAGES $MASON_TOOLS"
   echo "  (처음이면 몇 분 걸립니다)"
-  # shellcheck disable=SC2086
-  nvim --headless "+MasonInstall $MASON_TOOLS" +qa \
-    || echo "일부 Mason 도구 설치 실패 - nvim 에서 :Mason 으로 확인하세요"
+  nvim --headless "+MasonInstall $LSP_PACKAGES $MASON_TOOLS" +qa || true
+
+  # headless MasonInstall 은 실패해도 화면에 아무것도 남기지 않는다 → 설치 결과를 직접 확인한다
+  MASON_INSTALLED="$(nvim --headless -c 'lua for _, n in ipairs(require("mason-registry").get_installed_package_names()) do io.write(n, "\n") end' -c qa 2>/dev/null || true)"
+  MASON_MISSING=""
+  for p in $LSP_PACKAGES $MASON_TOOLS; do
+    if ! printf '%s\n' "$MASON_INSTALLED" | grep -qx "$p"; then
+      MASON_MISSING="$MASON_MISSING $p"
+    fi
+  done
+  if [ -n "$MASON_MISSING" ]; then
+    echo "⚠️  Mason 설치 실패:$MASON_MISSING"
+    echo "   원인: ${XDG_STATE_HOME:-$HOME/.local/state}/nvim/mason.log (go·npm 이 PATH 에 있는지 확인)"
+  else
+    echo "Mason 설치 완료 (LSP 서버 + 디버거 + 포매터/린터)"
+  fi
 fi
 
 echo ""

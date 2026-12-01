@@ -110,6 +110,22 @@ lazy.nvim 소스에서 확인한 내용 (`lua/lazy/manage/init.lua`,
 지금은 `restore` + `clean` 을 씁니다. `:checkhealth dotfile` 이 이 회귀를
 감시합니다.
 
+### 지뢰: lazy.nvim 자신은 lock 대로 설치되지 않았다 (2026-12-01)
+
+`sync` 를 없앤 뒤에도 새 PC(WSL)에서 `lazy-lock.json` 의 **`lazy.nvim` 한 줄만**
+바뀌었습니다 (`306a055` → `85c7ff3`, stable 태그).
+
+1. `init.lua` 부트스트랩이 lazy.nvim 을 `--branch=stable` 로 clone 합니다.
+   lazy 의 install 파이프라인 밖이라 lockfile 이 적용되지 않습니다.
+2. 첫 실행 자동 설치가 끝나면 `Lock.update()`(`lua/lazy/manage/lock.lua`)가
+   설치된 **모든** 플러그인(lazy.nvim 포함)의 *현재* 커밋을 lock 에 씁니다.
+3. 그래서 stable 커밋이 lock 을 덮어쓰고, `install.sh` 의 `Lazy! restore` 는
+   이미 바뀐 lock 을 기준으로 "복원"합니다.
+
+수정: 부트스트랩이 clone 직후 lock 의 `lazy.nvim` 커밋으로 checkout 합니다
+(`init.lua`). 이미 바뀐 머신은 `git checkout nvim/lazy-lock.json` 후
+`nvim --headless "+Lazy! restore" +qa`.
+
 ---
 
 ## 지뢰 목록 (실제로 당한 것들)

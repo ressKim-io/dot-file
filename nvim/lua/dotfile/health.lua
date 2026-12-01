@@ -64,6 +64,14 @@ local EXTERNAL = {
   { "fd",            true,  "telescope find files" },
 }
 
+-- mason 은 파일을 열 때(BufReadPre) 또는 :Mason 실행 때 로드되면서 mason/bin 을 PATH 에
+-- 넣는다. 파일을 열지 않고 :checkhealth 를 돌리면 PATH 에 없어서, 설치돼 있는 codelldb·
+-- gofumpt 등도 "없음"으로 나왔다 (2026-12-01 WSL·클린 설치 컨테이너에서 확인).
+local MASON_BIN = vim.fn.stdpath("data") .. "/mason/bin"
+local function available(name)
+  return vim.fn.executable(name) == 1 or vim.fn.executable(MASON_BIN .. "/" .. name) == 1
+end
+
 local FORMATTERS = {
   "gofumpt", "goimports", "golangci-lint", "stylua", "shfmt",
   "shellcheck", "hadolint", "yamllint", "tflint", "prettier",
@@ -220,7 +228,7 @@ function M.check()
   h.start("외부 도구")
   for _, e in ipairs(EXTERNAL) do
     local name, required, hint = e[1], e[2], e[3]
-    if vim.fn.executable(name) == 1 then
+    if available(name) then
       h.ok(name)
     elseif required then
       h.error(("%s 없음"):format(name), { hint })
@@ -233,7 +241,7 @@ function M.check()
   h.start("포매터 / 린터 (conform.nvim + nvim-lint 가 참조)")
   local missing = {}
   for _, t in ipairs(FORMATTERS) do
-    if vim.fn.executable(t) ~= 1 then table.insert(missing, t) end
+    if not available(t) then table.insert(missing, t) end
   end
   if #missing == 0 then
     h.ok(("%d개 전부 설치됨"):format(#FORMATTERS))

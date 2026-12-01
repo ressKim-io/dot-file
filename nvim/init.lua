@@ -66,6 +66,24 @@ if not vim.uv.fs_stat(lazypath) then
     "https://github.com/folke/lazy.nvim.git",
     "--branch=stable", lazypath,
   })
+  -- clone 직후 lazy-lock.json 의 lazy.nvim 커밋으로 맞춘다.
+  -- 부트스트랩 clone 은 lazy 의 install 파이프라인 밖이라 lockfile 이 적용되지 않는데,
+  -- 첫 실행 자동 설치가 끝나면 Lock.update() 가 설치된 모든 플러그인(lazy.nvim 포함)의
+  -- "현재" 커밋을 lock 에 기록한다 (lua/lazy/manage/lock.lua). 그래서 새 PC 에서는
+  -- stable 태그 커밋이 lock 을 덮어썼고(install.sh 의 `Lazy! restore` 보다 먼저),
+  -- 이 디렉토리가 심볼릭 링크라 레포가 더러워졌다 (2026-12-01 WSL 에서 확인).
+  -- --filter=blob:none clone 도 모든 브랜치 커밋을 받으므로 main 의 커밋으로 checkout 된다.
+  local ok, lock = pcall(function()
+    local lines = vim.fn.readfile(vim.fn.stdpath("config") .. "/lazy-lock.json")
+    return vim.json.decode(table.concat(lines, "\n"))
+  end)
+  local commit = ok and type(lock) == "table" and lock["lazy.nvim"] and lock["lazy.nvim"].commit
+  if commit then
+    vim.fn.system({ "git", "-C", lazypath, "checkout", "--quiet", commit })
+    if vim.v.shell_error ~= 0 then
+      vim.notify("lazy.nvim: lock 의 커밋 " .. commit .. " 으로 checkout 실패, stable 로 진행", vim.log.levels.WARN)
+    end
+  end
 end
 vim.opt.rtp:prepend(lazypath)
 

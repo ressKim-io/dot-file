@@ -54,11 +54,14 @@ sg-list                # 보안 그룹 목록
 ```
 
 설치 스크립트가 자동으로:
-- ✅ 쉘 감지 (zsh/bash)
+- ✅ 쉘 감지 (passwd 의 로그인 셸 기준 zsh/bash)
 - ✅ AWS CLI 설치 확인
 - ✅ aws-aliases.sh 경로 설정
 - ✅ 기존 설정 백업
-- ✅ .zshrc 또는 .bashrc에 자동 로드 추가
+- ✅ .zshrc 또는 .bashrc에 자동 로드 추가 (이미 있으면 그대로 두고 종료)
+
+AWS CLI 바이너리는 이 모듈이 아니라 **prerequisites** 가 설치한다
+(`prerequisites/install-devops-tools.sh`: Linux 는 공식 v2 번들, macOS 는 brew).
 
 ---
 

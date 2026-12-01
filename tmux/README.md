@@ -105,6 +105,15 @@ tmux source-file ~/.tmux.conf
 
 ## 🆘 트러블슈팅
 
+**SSH 로 접속해서 tmux 를 띄우면 `missing or unsuitable terminal: xterm-ghostty` 로 바로 꺼져요**
+- 맥 터미널(Ghostty)의 `TERM=xterm-ghostty` terminfo 가 원격에 없어서다. 맥에서 한 번 설치한다:
+  `infocmp -x xterm-ghostty | ssh <host> -- tic -x -`
+- SSH 설정의 `RemoteCommand tmux new -A -s main` 처럼 접속하자마자 tmux 를 띄우면 `.zshrc` 를
+  거치지 않아 TERM 폴백도 적용되지 않는다. 이때는 terminfo 설치가 필수다.
+- `tic` 의 "older tic versions may treat the description field as an alias" 경고는 무해하다.
+- 셸에서 `TERM` 을 강제로 덮어쓰지 않는다. tmux 안에서는 `tmux-256color` 여야 이탤릭·undercurl 이 맞게 나온다
+  (레포 `.zshrc` 는 terminfo 가 없을 때만 `xterm-256color` 로 폴백한다).
+
 **Prefix 입력이 너무 느려요**
 - `Ctrl-a`로 변경됐습니다. 기본 `Ctrl-b`보다 빠릅니다.
 

@@ -9,18 +9,20 @@
 ```
 dotfiles/
 ├── README.md                    # 이 파일
+├── lib/
+│   └── common.sh               # 설치 스크립트 공통 헬퍼 (rc 판별, 질문, 다운로드, 실패 요약)
 ├── prerequisites/               # ✅ 필수 프로그램 설치 (최우선!)
 │   ├── README.md
 │   ├── install.sh              # 전체 자동 설치
-│   ├── install-runtimes.sh     # Go, Node.js, Python
+│   ├── install-runtimes.sh     # Go, Node.js, Python, Rust(rustup)
 │   ├── install-docker.sh       # Docker
-│   ├── install-k8s-tools.sh    # kubectl, helm, k9s, stern, kustomize, krew, argocd
-│   ├── install-devops-tools.sh # terraform, gh, jq, yq, trivy 등
+│   ├── install-k8s-tools.sh    # kubectl, helm 4, k9s, stern, kustomize, krew, argocd
+│   ├── install-devops-tools.sh # terraform, opentofu, gh, jq, yq, tflint, trivy, AWS CLI 등
 │   └── install-modern-cli.sh   # fzf, bat, eza, ripgrep, fd, lazygit, lazydocker, dive, tldr 등
 ├── zsh/                         # ✅ Zsh + Oh-My-Zsh 설정
 │   ├── README.md
-│   ├── install.sh              # 자동 설치 (Mac/Ubuntu)
-│   └── .zshrc                  # K8s 통합 설정
+│   ├── install.sh              # 자동 설치 (Mac/Ubuntu), ~/.zshrc 에 관리 블록만 추가
+│   └── .zshrc                  # K8s 통합 설정 (~/.zshrc 가 source)
 ├── kubectl/                     # ✅ kubectl 생산성 설정
 │   ├── README.md
 │   ├── install.sh              # 자동 설치 (zsh/bash)
@@ -49,10 +51,11 @@ dotfiles/
 │   ├── README.md
 │   ├── install.sh              # config 적용 + alias 등록
 │   └── git-aliases.sh          # 셸 단축어 (gst/gco/gp 등)
-└── docker/                      # ✅ Docker 셸 단축어 + 정리 함수
-    ├── README.md
-    ├── install.sh              # alias 등록
-    └── docker-aliases.sh       # d/dc/dps/dsh/drmall 등
+├── docker/                      # ✅ Docker 셸 단축어 + 정리 함수
+│   ├── README.md
+│   ├── install.sh              # alias 등록
+│   └── docker-aliases.sh       # d/dc/dps/dsh/drmall 등
+└── ai/                          # 로컬 LLM 비서 (ollama + aider)
 ```
 
 ---
@@ -87,6 +90,8 @@ cd zsh
 ```
 
 쉘 환경을 설정해야 다른 도구들이 제대로 작동합니다.
+`~/.zshrc` 를 덮어쓰지 않고, 맨 위에 레포 `zsh/.zshrc` 를 불러오는 관리 블록만 넣습니다.
+레포를 고치면 새 셸부터 바로 반영되고, 이 머신 전용 설정은 블록 아래에 적으면 됩니다.
 자세한 내용은 [zsh/README.md](zsh/README.md) 참고
 
 #### 2. kubectl 설정
@@ -153,6 +158,8 @@ cd docker
 
 ```bash
 # 빈 우분투에서 실행 (권장)
+# 질문 없이 기본값으로 설치하려면 각 줄 앞에 ASSUME_YES=1 을 붙인다
+#   예) cd prerequisites && ASSUME_YES=1 ./install.sh && cd ..
 cd ~/dotfiles
 cd prerequisites && ./install.sh && cd ..
 cd zsh && ./install.sh && cd ..
@@ -251,12 +258,21 @@ cd docker && ./install.sh && cd ..  # Docker 단축어 사용 시
 
 - **OS**: macOS, Linux (Ubuntu/WSL)
 - **Shell**: zsh, bash
-- **최종 업데이트**: 2024.10
+- **최종 업데이트**: 2026.12
 
 ---
 
 ## 📝 업데이트 내역
 
+- **2026.12.01**: 새 Windows PC(WSL2 + Ubuntu 26.04) 설치에서 나온 문제 수정
+  - prerequisites: unzip 누락, tflint 설치 스크립트 404(맥은 cask 로), AWS CLI v2 추가,
+    도구 하나가 실패해도 나머지는 계속 설치하고 마지막에 실패 목록 요약, `ASSUME_YES=1`
+  - zsh: `~/.zshrc` 를 덮어쓰지 않고 관리 블록으로 레포 `.zshrc` 를 source,
+    TERM 강제 설정 제거, Rust(cargo) PATH, WSL 브라우저(`BROWSER`)
+  - 모듈 alias 가 `~/.bashrc` 로 들어가던 문제 (로그인 셸 기준으로 판별)
+  - zsh 에서 `prod()` 등 확인 프롬프트가 항상 취소되던 문제
+  - nvim: 새 PC 에서 `lazy-lock.json` 이 바뀌던 문제 (lazy.nvim 부트스트랩),
+    설치 직후 LSP 서버가 없던 문제
 - **2024.10.23**: prerequisites 모듈 추가 (필수 프로그램 자동 설치)
   - Go, Node.js, Python 런타임 (최신 버전 자동 감지)
   - Docker (Mac/Linux 자동 설치)

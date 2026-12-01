@@ -16,6 +16,8 @@
 - **Python3 + pip**
   - pyright LSP
   - 각종 CLI 도구
+- **Rust** (rustup + rust-analyzer, rust-src, clippy, rustfmt, cargo-nextest)
+  - rust-analyzer 는 Mason 이 아니라 rustup 컴포넌트로 설치 (툴체인과 버전 일치)
 
 ### 🐳 컨테이너
 - **Docker**
@@ -45,8 +47,9 @@
 - **yq** - YAML 파싱 (Go 버전)
 - **yamllint** - YAML 린터
 - **hadolint** - Dockerfile 린터
-- **tflint** (선택사항) - Terraform 린터
-- **trivy** (선택사항) - 보안 스캐너
+- **tflint** - Terraform 린터 (Linux: 릴리스 zip + 체크섬 검증, macOS: `terraform-linters/tap/tflint` cask)
+- **trivy** - 보안 스캐너
+- **AWS CLI v2** (Linux: 공식 번들, macOS: brew)
 
 ### 🎨 모던 CLI
 - **fzf**, **bat**, **eza**, **zoxide**, **git-delta**, **direnv**, **pipx**
@@ -56,7 +59,7 @@
 - **lazydocker** - Docker TUI
 - **dive** - Docker 이미지 레이어 분석
 - **tealdeer (tldr)** - 빠른 명령어 치트시트
-- **JetBrainsMono Nerd Font**
+- **JetBrainsMono Nerd Font** (WSL 에서는 건너뜀 → Windows 쪽에 설치해야 Windows Terminal 이 쓴다)
 
 ---
 
@@ -70,6 +73,13 @@ cd ~/dotfiles/prerequisites
 ```
 
 모든 도구를 대화형으로 설치합니다. 필요 없는 도구는 건너뛸 수 있습니다.
+
+- **하나가 실패해도 나머지는 계속 설치**하고, 마지막에 실패한 항목을 모아 보여준 뒤
+  0 이 아닌 코드로 끝납니다. 원인을 고치고 다시 실행하면 이미 설치된 것은 건너뜁니다.
+- 묻지 않고 기본값으로 설치하려면: `ASSUME_YES=1 ./install.sh`
+  (터미널이 없을 때도 기본값으로 답합니다. 재설치·덮어쓰기처럼 되돌리기 어려운 질문은 기본값이 N)
+- 원격 설치 스크립트는 `curl | sh` 로 바로 실행하지 않고 파일로 받은 뒤 실행합니다
+  (`lib/common.sh` 의 `run_remote`). 다운로드가 404 면 설치 실패로 잡힙니다.
 
 ### 개별 설치
 
@@ -87,6 +97,9 @@ cd ~/dotfiles/prerequisites
 
 # 4. DevOps 도구만
 ./install-devops-tools.sh
+
+# 5. 모던 CLI만
+./install-modern-cli.sh
 ```
 
 ---
@@ -118,6 +131,10 @@ sudo apt-get update
 sudo apt-get install -y curl wget git build-essential
 ```
 
+`install.sh` 의 STEP 0 이 curl·wget·git·gnupg·**unzip** 이 없으면 설치합니다.
+클린 Ubuntu(26.04 확인)에는 unzip 이 없어서, 예전에는 OpenTofu 설치에서 멈추고
+그 뒤의 도구들까지 설치되지 않았습니다.
+
 ---
 
 ## 🎯 설치 전략
@@ -129,7 +146,7 @@ sudo apt-get install -y curl wget git build-essential
 - **Go**: `https://go.dev/VERSION?m=text`
 - **Node.js**: nvm을 통해 LTS 자동 설치
 - **kubectl**: `https://dl.k8s.io/release/stable.txt`
-- **Helm**: 공식 설치 스크립트 (항상 최신, 2025-11 이후 **Helm 4** 설치됨)
+- **Helm**: 공식 설치 스크립트 `get-helm-4` (Linux) / brew (macOS) — 둘 다 **Helm 4**
 - **yq, hadolint**: GitHub Releases API 사용
 
 > ⚠️ **Helm 4 전환 안내**: 2025-11-12 이후 `get_helm.sh`는 Helm 4를 설치합니다.
@@ -201,39 +218,34 @@ hadolint --version
 
 ## 🔧 트러블슈팅
 
-### PATH 인식 안됨
+### PATH 인식 안됨 (go, node, cargo, rust-analyzer)
+
+zsh 에서는 PATH 를 **레포 `zsh/.zshrc`** 가 설정합니다 (Go, nvm, `~/.cargo/env`, krew,
+`~/.local/bin`). 설치 스크립트들은 `~/.zshrc` 에 PATH 를 쓰지 않고, bash 용으로
+`~/.bashrc` 에만 추가합니다.
 
 ```bash
-# zsh 사용 시
-source ~/.zshrc
-
-# bash 사용 시
-source ~/.bashrc
-
-# 또는 새 터미널 열기
+exec zsh                                   # 새 셸로 다시 시작
+grep -n "dot-file" ~/.zshrc                # 레포 .zshrc 를 불러오는 관리 블록이 있는지
+zsh -ic 'command -v go node cargo rust-analyzer'
 ```
 
-### Go PATH 설정
+관리 블록이 없으면 `zsh/install.sh` 를 실행하세요 ([zsh/README.md](../zsh/README.md)).
+
+### npm 이 셸마다 "prefix setting ... incompatible with nvm" 경고
+
+`~/.npmrc` 에 `prefix` 가 있으면 nvm 이 매번 경고합니다. 예전 `nvim/install.sh` 가
+nvm 을 쓰는데도 prefix 를 설정했습니다 (지금은 prefix 에 쓰기 권한이 없을 때만 설정).
 
 ```bash
-# .zshrc 또는 .bashrc에 추가됨
-export PATH=$PATH:/usr/local/go/bin
-export PATH=$PATH:$HOME/go/bin
-```
-
-### Node.js nvm 로드 안됨
-
-```bash
-# .zshrc 또는 .bashrc에 다음이 있는지 확인
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"
+npm config delete prefix
 ```
 
 ### Docker 실행 안됨 (Linux)
 
 ```bash
 # 현재 사용자를 docker 그룹에 추가
-sudo usermod -aG docker $USER
+sudo usermod -aG docker "$(id -un)"
 
 # 로그아웃 후 다시 로그인 또는
 newgrp docker

@@ -168,7 +168,7 @@ elif [ "$MACHINE" = "Linux" ]; then
 
     # 현재 사용자를 docker 그룹에 추가
     echo "👤 현재 사용자를 docker 그룹에 추가 중..."
-    sudo usermod -aG docker $USER
+    sudo usermod -aG docker "$(id -un)"
 
     echo ""
     echo "=========================================="
@@ -212,7 +212,7 @@ elif [ "$MACHINE" = "Linux" ]; then
 
     # 현재 사용자를 docker 그룹에 추가
     echo "👤 현재 사용자를 docker 그룹에 추가 중..."
-    sudo usermod -aG docker $USER
+    sudo usermod -aG docker "$(id -un)"
 
     echo ""
     echo "=========================================="

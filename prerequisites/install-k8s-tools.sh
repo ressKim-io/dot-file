@@ -2,6 +2,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "☸️  Kubernetes 도구 설치 (kubectl, helm)"
 echo "=========================================="
@@ -128,9 +132,11 @@ else
       exit 1
     fi
   elif [ "$MACHINE" = "Linux" ]; then
-    # 공식 설치 스크립트 사용
+    # 공식 설치 스크립트 (Helm 4). Mac 의 brew helm 과 같은 메이저 버전을 쓴다.
+    # get-helm-3 은 v3 를 설치해서 Mac(v4)과 버전이 갈렸다.
+    # 파일로 받아 실행해야 다운로드 실패가 설치 실패로 잡힌다 (`curl | bash` 는 빈 입력으로 성공).
     echo "📥 Helm 공식 설치 스크립트 실행 중..."
-    if ! curl --fail https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash; then
+    if ! run_remote https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 bash {}; then
       echo "❌ Helm 설치 실패"
       echo "   수동 설치: https://helm.sh/docs/intro/install/"
       exit 1
@@ -154,10 +160,7 @@ echo ""
 if command -v kubectx &> /dev/null && command -v kubens &> /dev/null; then
   echo "✅ kubectx + kubens 이미 설치됨"
 else
-  read -p "kubectx + kubens를 설치하시겠습니까? (Y/n): " -n 1 -r
-  echo
-
-  if [[ ! $REPLY =~ ^[Nn]$ ]]; then
+  if ask "kubectx + kubens를 설치하시겠습니까?" Y; then
     if [ "$MACHINE" = "Mac" ]; then
       if command -v brew &> /dev/null; then
         echo "✅ Homebrew로 kubectx + kubens 설치 중..."
@@ -166,13 +169,14 @@ else
     elif [ "$MACHINE" = "Linux" ]; then
       echo "📥 kubectx + kubens 다운로드 중..."
 
-      # kubectx
-      sudo curl -L https://raw.githubusercontent.com/ahmetb/kubectx/master/kubectx -o /usr/local/bin/kubectx
-      sudo chmod +x /usr/local/bin/kubectx
-
-      # kubens
-      sudo curl -L https://raw.githubusercontent.com/ahmetb/kubectx/master/kubens -o /usr/local/bin/kubens
-      sudo chmod +x /usr/local/bin/kubens
+      # 임시 파일로 받은 뒤 설치한다. -f 없이 /usr/local/bin 에 바로 받으면
+      # 404 페이지가 실행 파일로 설치된다.
+      for tool in kubectx kubens; do
+        tool_tmp="$(mktemp)"
+        fetch "https://raw.githubusercontent.com/ahmetb/kubectx/master/$tool" "$tool_tmp"
+        sudo install -m 0755 "$tool_tmp" "/usr/local/bin/$tool"
+        rm -f "$tool_tmp"
+      done
 
       echo "✅ kubectx + kubens 설치 완료"
     fi
@@ -213,15 +217,15 @@ else
     esac
     K9S_VERSION=$(curl -s --connect-timeout 10 https://api.github.com/repos/derailed/k9s/releases/latest | grep '"tag_name"' | sed -E 's/.*"(v[^"]+)".*/\1/')
     [ -z "$K9S_VERSION" ] && K9S_VERSION="v0.50.18"
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/derailed/k9s/releases/download/${K9S_VERSION}/k9s_Linux_${K9S_ARCH}.tar.gz" -o "$TMPDIR/k9s.tar.gz"; then
-      tar -xzf "$TMPDIR/k9s.tar.gz" -C "$TMPDIR"
-      sudo install -m 0755 "$TMPDIR/k9s" /usr/local/bin/k9s
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/derailed/k9s/releases/download/${K9S_VERSION}/k9s_Linux_${K9S_ARCH}.tar.gz" -o "$tmp_dir/k9s.tar.gz"; then
+      tar -xzf "$tmp_dir/k9s.tar.gz" -C "$tmp_dir"
+      sudo install -m 0755 "$tmp_dir/k9s" /usr/local/bin/k9s
       echo "✅ k9s 설치 완료: $K9S_VERSION"
     else
       echo "⚠️  k9s 다운로드 실패, 수동 설치가 필요합니다."
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 
@@ -253,15 +257,15 @@ else
     esac
     STERN_VERSION=$(curl -s --connect-timeout 10 https://api.github.com/repos/stern/stern/releases/latest | grep '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')
     [ -z "$STERN_VERSION" ] && STERN_VERSION="1.34.0"
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/stern/stern/releases/download/v${STERN_VERSION}/stern_${STERN_VERSION}_linux_${STERN_ARCH}.tar.gz" -o "$TMPDIR/stern.tar.gz"; then
-      tar -xzf "$TMPDIR/stern.tar.gz" -C "$TMPDIR"
-      sudo install -m 0755 "$TMPDIR/stern" /usr/local/bin/stern
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/stern/stern/releases/download/v${STERN_VERSION}/stern_${STERN_VERSION}_linux_${STERN_ARCH}.tar.gz" -o "$tmp_dir/stern.tar.gz"; then
+      tar -xzf "$tmp_dir/stern.tar.gz" -C "$tmp_dir"
+      sudo install -m 0755 "$tmp_dir/stern" /usr/local/bin/stern
       echo "✅ stern 설치 완료: v$STERN_VERSION"
     else
       echo "⚠️  stern 다운로드 실패, 수동 설치가 필요합니다."
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 
@@ -284,14 +288,15 @@ else
     fi
   elif [ "$MACHINE" = "Linux" ]; then
     # 공식 install_kustomize.sh 사용 (helm의 get_helm.sh와 동일한 패턴)
-    TMPDIR=$(mktemp -d)
-    if (cd "$TMPDIR" && curl -s "https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh" | bash); then
-      sudo install -m 0755 "$TMPDIR/kustomize" /usr/local/bin/kustomize
+    tmp_dir=$(mktemp -d)
+    # 설치 스크립트가 현재 디렉토리에 바이너리를 받으므로 임시 디렉토리에서 실행한다
+    if (cd "$tmp_dir" && run_remote https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh bash {}); then
+      sudo install -m 0755 "$tmp_dir/kustomize" /usr/local/bin/kustomize
       echo "✅ kustomize 설치 완료"
     else
       echo "⚠️  kustomize 다운로드 실패, 수동 설치가 필요합니다."
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 
@@ -308,9 +313,9 @@ if command -v kubectl &> /dev/null && kubectl krew version &> /dev/null; then
   echo "✅ krew 이미 설치됨"
 else
   echo "📥 krew 설치 중..."
-  TMPDIR=$(mktemp -d)
+  tmp_dir=$(mktemp -d)
   if (
-    cd "$TMPDIR" && \
+    cd "$tmp_dir" && \
     OS_LOWER="$(uname | tr '[:upper:]' '[:lower:]')" && \
     KREW_ARCH="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/\(arm\)\(64\)\?.*/\1\2/' -e 's/aarch64$/arm64/')" && \
     KREW="krew-${OS_LOWER}_${KREW_ARCH}" && \
@@ -331,7 +336,7 @@ else
   else
     echo "⚠️  krew 설치 실패"
   fi
-  rm -rf "$TMPDIR"
+  rm -rf "$tmp_dir"
 fi
 
 # ========================================

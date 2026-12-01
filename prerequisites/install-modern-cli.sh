@@ -4,6 +4,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "🎨 모던 CLI 도구 설치"
 echo "=========================================="
@@ -54,7 +58,7 @@ else
     command -v brew &> /dev/null && brew install pipx && pipx ensurepath || true
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
-      sudo apt-get install -y pipx && pipx ensurepath || true
+      apt_install pipx && pipx ensurepath || true
     elif command -v dnf &> /dev/null; then
       sudo dnf install -y pipx && pipx ensurepath || true
     fi
@@ -74,11 +78,11 @@ if command -v fzf &> /dev/null; then
   echo "✅ fzf 이미 설치됨: $(fzf --version | awk '{print $1}')"
 else
   if [ "$MACHINE" = "Mac" ]; then
-    command -v brew &> /dev/null && brew install fzf && yes | $(brew --prefix)/opt/fzf/install --no-bash --no-fish 2>/dev/null || true
+    command -v brew &> /dev/null && brew install fzf && yes | "$(brew --prefix)/opt/fzf/install" --no-bash --no-fish 2>/dev/null || true
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
       # Ubuntu 22.04+ 는 apt로 fzf 제공 (구버전이지만 동작)
-      sudo apt-get install -y fzf || {
+      apt_install fzf || {
         # apt에 없으면 git 설치
         git clone --depth 1 https://github.com/junegunn/fzf.git "$HOME/.fzf"
         "$HOME/.fzf/install" --all --no-bash --no-fish
@@ -104,7 +108,7 @@ else
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
       # Ubuntu/Debian에서는 'batcat'으로 설치됨 - bat 심볼릭 링크 생성
-      sudo apt-get install -y bat
+      apt_install bat
       if ! command -v bat &> /dev/null && command -v batcat &> /dev/null; then
         mkdir -p "$HOME/.local/bin"
         ln -sf "$(which batcat)" "$HOME/.local/bin/bat"
@@ -130,7 +134,7 @@ else
   elif [ "$MACHINE" = "Linux" ]; then
     # Ubuntu 24.04+ 는 apt에 eza 있음, 그 이하는 eza 공식 저장소 추가
     if apt-cache show eza &> /dev/null; then
-      sudo apt-get install -y eza
+      apt_install eza
     elif command -v apt-get &> /dev/null; then
       echo "📦 eza 공식 apt 저장소 추가 중..."
       sudo mkdir -p /etc/apt/keyrings
@@ -140,7 +144,7 @@ else
         | sudo tee /etc/apt/sources.list.d/gierens.list > /dev/null
       sudo chmod 644 /etc/apt/keyrings/gierens.gpg /etc/apt/sources.list.d/gierens.list
       sudo apt-get update
-      sudo apt-get install -y eza
+      apt_install eza
     fi
   fi
   command -v eza &> /dev/null && echo "✅ eza 설치 완료"
@@ -160,9 +164,8 @@ else
   if [ "$MACHINE" = "Mac" ]; then
     command -v brew &> /dev/null && brew install zoxide
   elif [ "$MACHINE" = "Linux" ]; then
-    # 공식 설치 스크립트 (shell init까지 자동 처리됨)
-    curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh -s -- --bin-dir /usr/local/bin 2>/dev/null || \
-      curl -sSfL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sudo sh -s -- --bin-dir /usr/local/bin
+    # 공식 설치 스크립트 (/usr/local/bin 은 root 소유라 sudo 로 실행)
+    run_remote https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh sudo sh {} --bin-dir /usr/local/bin
   fi
   command -v zoxide &> /dev/null && echo "✅ zoxide 설치 완료"
 fi
@@ -181,18 +184,17 @@ else
   if [ "$MACHINE" = "Mac" ]; then
     command -v brew &> /dev/null && brew install git-delta
   elif [ "$MACHINE" = "Linux" ]; then
-    ARCH=$(get_arch_generic)
     DELTA_VERSION=$(get_latest_github_tag "dandavison/delta" "0.19.2")
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-$(uname -m)-unknown-linux-gnu.tar.gz" -o "$TMPDIR/delta.tar.gz"; then
-      tar -xzf "$TMPDIR/delta.tar.gz" -C "$TMPDIR"
-      DELTA_BIN=$(find "$TMPDIR" -type f -name delta | head -n 1)
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}/delta-${DELTA_VERSION}-$(uname -m)-unknown-linux-gnu.tar.gz" -o "$tmp_dir/delta.tar.gz"; then
+      tar -xzf "$tmp_dir/delta.tar.gz" -C "$tmp_dir"
+      DELTA_BIN=$(find "$tmp_dir" -type f -name delta | head -n 1)
       [ -n "$DELTA_BIN" ] && sudo install -m 0755 "$DELTA_BIN" /usr/local/bin/delta
       echo "✅ git-delta 설치 완료: $DELTA_VERSION"
     else
       echo "⚠️  git-delta 다운로드 실패"
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 echo ""
@@ -211,9 +213,9 @@ else
     command -v brew &> /dev/null && brew install direnv
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
-      sudo apt-get install -y direnv || {
+      apt_install direnv || {
         # apt 패키지가 너무 오래된 경우 공식 설치 스크립트 사용
-        curl -sfL https://direnv.net/install.sh | sudo bash
+        run_remote https://direnv.net/install.sh sudo bash {}
       }
     fi
   fi
@@ -235,7 +237,7 @@ else
     command -v brew &> /dev/null && brew install ripgrep
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
-      sudo apt-get install -y ripgrep
+      apt_install ripgrep
     fi
   fi
   command -v rg &> /dev/null && echo "✅ ripgrep 설치 완료"
@@ -257,7 +259,7 @@ else
   elif [ "$MACHINE" = "Linux" ]; then
     if command -v apt-get &> /dev/null; then
       # Ubuntu/Debian에서는 'fdfind'로 설치됨 - fd 심볼릭 링크 생성
-      sudo apt-get install -y fd-find
+      apt_install fd-find
       if ! command -v fd &> /dev/null && command -v fdfind &> /dev/null; then
         mkdir -p "$HOME/.local/bin"
         ln -sf "$(which fdfind)" "$HOME/.local/bin/fd"
@@ -287,15 +289,15 @@ else
       *) LG_ARCH="x86_64" ;;
     esac
     LG_VERSION=$(get_latest_github_tag "jesseduffield/lazygit" "0.61.1")
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/jesseduffield/lazygit/releases/download/v${LG_VERSION}/lazygit_${LG_VERSION}_Linux_${LG_ARCH}.tar.gz" -o "$TMPDIR/lazygit.tar.gz"; then
-      tar -xzf "$TMPDIR/lazygit.tar.gz" -C "$TMPDIR" lazygit
-      sudo install -m 0755 "$TMPDIR/lazygit" /usr/local/bin/lazygit
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/jesseduffield/lazygit/releases/download/v${LG_VERSION}/lazygit_${LG_VERSION}_Linux_${LG_ARCH}.tar.gz" -o "$tmp_dir/lazygit.tar.gz"; then
+      tar -xzf "$tmp_dir/lazygit.tar.gz" -C "$tmp_dir" lazygit
+      sudo install -m 0755 "$tmp_dir/lazygit" /usr/local/bin/lazygit
       echo "✅ lazygit 설치 완료: $LG_VERSION"
     else
       echo "⚠️  lazygit 다운로드 실패"
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 echo ""
@@ -319,15 +321,15 @@ else
       *) LD_ARCH="x86_64" ;;
     esac
     LD_VERSION=$(get_latest_github_tag "jesseduffield/lazydocker" "0.25.2")
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/jesseduffield/lazydocker/releases/download/v${LD_VERSION}/lazydocker_${LD_VERSION}_Linux_${LD_ARCH}.tar.gz" -o "$TMPDIR/lazydocker.tar.gz"; then
-      tar -xzf "$TMPDIR/lazydocker.tar.gz" -C "$TMPDIR" lazydocker
-      sudo install -m 0755 "$TMPDIR/lazydocker" /usr/local/bin/lazydocker
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/jesseduffield/lazydocker/releases/download/v${LD_VERSION}/lazydocker_${LD_VERSION}_Linux_${LD_ARCH}.tar.gz" -o "$tmp_dir/lazydocker.tar.gz"; then
+      tar -xzf "$tmp_dir/lazydocker.tar.gz" -C "$tmp_dir" lazydocker
+      sudo install -m 0755 "$tmp_dir/lazydocker" /usr/local/bin/lazydocker
       echo "✅ lazydocker 설치 완료: $LD_VERSION"
     else
       echo "⚠️  lazydocker 다운로드 실패"
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 echo ""
@@ -347,15 +349,15 @@ else
   elif [ "$MACHINE" = "Linux" ]; then
     DIVE_ARCH=$(get_arch_generic)
     DIVE_VERSION=$(get_latest_github_tag "wagoodman/dive" "0.13.1")
-    TMPDIR=$(mktemp -d)
-    if curl -fsSL "https://github.com/wagoodman/dive/releases/download/v${DIVE_VERSION}/dive_${DIVE_VERSION}_linux_${DIVE_ARCH}.tar.gz" -o "$TMPDIR/dive.tar.gz"; then
-      tar -xzf "$TMPDIR/dive.tar.gz" -C "$TMPDIR" dive
-      sudo install -m 0755 "$TMPDIR/dive" /usr/local/bin/dive
+    tmp_dir=$(mktemp -d)
+    if curl -fsSL "https://github.com/wagoodman/dive/releases/download/v${DIVE_VERSION}/dive_${DIVE_VERSION}_linux_${DIVE_ARCH}.tar.gz" -o "$tmp_dir/dive.tar.gz"; then
+      tar -xzf "$tmp_dir/dive.tar.gz" -C "$tmp_dir" dive
+      sudo install -m 0755 "$tmp_dir/dive" /usr/local/bin/dive
       echo "✅ dive 설치 완료: $DIVE_VERSION"
     else
       echo "⚠️  dive 다운로드 실패"
     fi
-    rm -rf "$TMPDIR"
+    rm -rf "$tmp_dir"
   fi
 fi
 echo ""
@@ -375,7 +377,7 @@ else
   elif [ "$MACHINE" = "Linux" ]; then
     # Ubuntu 24.04+ apt 또는 GitHub Releases binary
     if apt-cache show tealdeer &> /dev/null; then
-      sudo apt-get install -y tealdeer
+      apt_install tealdeer
     elif command -v apt-get &> /dev/null; then
       case "$(uname -m)" in
         x86_64) TLDR_ARCH="x86_64-unknown-linux-musl" ;;
@@ -383,14 +385,14 @@ else
         *) TLDR_ARCH="x86_64-unknown-linux-musl" ;;
       esac
       TLDR_VERSION=$(get_latest_github_tag "tealdeer-rs/tealdeer" "1.8.1")
-      TMPDIR=$(mktemp -d)
-      if curl -fsSL "https://github.com/tealdeer-rs/tealdeer/releases/download/v${TLDR_VERSION}/tealdeer-linux-${TLDR_ARCH}" -o "$TMPDIR/tldr"; then
-        sudo install -m 0755 "$TMPDIR/tldr" /usr/local/bin/tldr
+      tmp_dir=$(mktemp -d)
+      if curl -fsSL "https://github.com/tealdeer-rs/tealdeer/releases/download/v${TLDR_VERSION}/tealdeer-linux-${TLDR_ARCH}" -o "$tmp_dir/tldr"; then
+        sudo install -m 0755 "$tmp_dir/tldr" /usr/local/bin/tldr
         echo "✅ tealdeer 설치 완료: $TLDR_VERSION"
       else
         echo "⚠️  tealdeer 다운로드 실패"
       fi
-      rm -rf "$TMPDIR"
+      rm -rf "$tmp_dir"
     fi
   fi
   command -v tldr &> /dev/null && tldr --update 2>/dev/null || true
@@ -413,9 +415,8 @@ else
   if [ "$MACHINE" = "Mac" ]; then
     command -v brew &> /dev/null && brew install starship
   elif [ "$MACHINE" = "Linux" ]; then
-    # 공식 설치 스크립트 (~/.local/bin 또는 /usr/local/bin)
-    curl -sS https://starship.rs/install.sh | sh -s -- -y --bin-dir /usr/local/bin 2>/dev/null || \
-      curl -sS https://starship.rs/install.sh | sudo sh -s -- -y --bin-dir /usr/local/bin
+    # 공식 설치 스크립트 (/usr/local/bin 은 root 소유라 sudo 로 실행)
+    run_remote https://starship.rs/install.sh sudo sh {} -y --bin-dir /usr/local/bin
   fi
   command -v starship &> /dev/null && echo "✅ starship 설치 완료"
   echo "💡 활성화: ~/.zshrc 하단의 starship 블록 주석 해제 (기존 PROMPT 비활성화 필요)"
@@ -437,12 +438,15 @@ else
   if [ "$MACHINE" = "Mac" ]; then
     command -v brew &> /dev/null && brew install atuin
   elif [ "$MACHINE" = "Linux" ]; then
-    # 공식 설치 스크립트
-    curl --proto '=https' --tlsv1.2 -LsSf https://setup.atuin.sh | sh -s -- --no-modify-path 2>/dev/null || \
-      curl --proto '=https' --tlsv1.2 -LsSf https://setup.atuin.sh | sh
+    # 릴리스의 바이너리 설치기만 쓴다 (~/.atuin/bin). PATH 는 레포 .zshrc 가 추가한다.
+    # setup.atuin.sh 는 --no-modify-path 를 지원하지 않고(인자를 `atuin setup` 으로 넘김)
+    # 셸 rc 를 수정한다. 그래서 예전에는 ~/.bashrc·~/.zshrc 에 PATH 줄이 들어갔고,
+    # opt-in 이어야 할 atuin 이 설정에 따라 켜질 수 있었다.
+    run_remote https://github.com/atuinsh/atuin/releases/latest/download/atuin-installer.sh \
+      env ATUIN_NO_MODIFY_PATH=1 sh {}
   fi
-  command -v atuin &> /dev/null && echo "✅ atuin 설치 완료"
-  echo "💡 활성화: ~/.zshrc 하단의 atuin 블록 주석 해제 (Ctrl+R 동작 변경됨)"
+  (command -v atuin &> /dev/null || [ -x "$HOME/.atuin/bin/atuin" ]) && echo "✅ atuin 설치 완료"
+  echo "💡 활성화: ~/.zshrc (관리 블록 아래)에 eval \"\$(atuin init zsh)\" 추가 (Ctrl+R 동작 변경됨)"
 fi
 echo ""
 
@@ -456,6 +460,16 @@ echo "=========================================="
 install_nerd_font() {
   local FONT_NAME="JetBrainsMono"
   local FONT_DIR
+
+  # WSL 은 화면을 Windows 쪽 터미널(Windows Terminal)이 그리므로 WSL 안에 폰트를
+  # 설치해도 쓰이지 않는다. 맥에서 SSH 로 접속한다면 맥 터미널의 폰트가 쓰인다.
+  if is_wsl; then
+    echo "⏭️  WSL: 폰트는 Windows 쪽에 설치해야 합니다 (WSL 안의 폰트는 쓰이지 않음)."
+    echo "   1. https://www.nerdfonts.com/font-downloads 에서 JetBrainsMono 를 받아 Windows 에 설치"
+    echo "   2. Windows Terminal > 설정 > 프로필(Ubuntu) > 모양 > 글꼴: 'JetBrainsMono Nerd Font'"
+    echo "   (맥에서 SSH 로 접속한다면 맥 터미널에 폰트가 있으면 된다)"
+    return 0
+  fi
 
   if [ "$MACHINE" = "Mac" ]; then
     FONT_DIR="$HOME/Library/Fonts"
@@ -471,12 +485,12 @@ install_nerd_font() {
   fi
 
   echo "📥 $FONT_NAME Nerd Font 다운로드 중..."
-  TMPDIR=$(mktemp -d)
-  if curl -fsSL -o "$TMPDIR/font.zip" \
+  tmp_dir=$(mktemp -d)
+  if curl -fsSL -o "$tmp_dir/font.zip" \
     "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${FONT_NAME}.zip"; then
-    unzip -qo "$TMPDIR/font.zip" -d "$TMPDIR/fonts"
-    find "$TMPDIR/fonts" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
-    find "$TMPDIR/fonts" -name "*.otf" -exec cp {} "$FONT_DIR/" \;
+    unzip -qo "$tmp_dir/font.zip" -d "$tmp_dir/fonts"
+    find "$tmp_dir/fonts" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
+    find "$tmp_dir/fonts" -name "*.otf" -exec cp {} "$FONT_DIR/" \;
     if [ "$MACHINE" = "Linux" ] && command -v fc-cache &> /dev/null; then
       fc-cache -fv "$FONT_DIR" > /dev/null 2>&1 || true
     fi
@@ -485,7 +499,7 @@ install_nerd_font() {
   else
     echo "⚠️  Nerd Font 다운로드 실패 (https://www.nerdfonts.com/font-downloads 수동 설치)"
   fi
-  rm -rf "$TMPDIR"
+  rm -rf "$tmp_dir"
 }
 
 install_nerd_font

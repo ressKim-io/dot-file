@@ -2,32 +2,33 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=../lib/common.sh
+. "$SCRIPT_DIR/../lib/common.sh" || { echo "❌ lib/common.sh 를 찾을 수 없습니다. 레포 전체를 clone 해서 실행하세요." >&2; exit 1; }
+
 echo "=========================================="
 echo "🚀 Prerequisites 전체 설치"
 echo "=========================================="
 echo ""
 echo "다음 도구들을 설치합니다:"
-echo "   0. 기본 도구: curl, wget, git, gnupg (최초 설치 시)"
-echo "   1. 런타임: Go, Node.js, Python"
+echo "   0. 기본 도구: curl, wget, git, gnupg, unzip (최초 설치 시)"
+echo "   1. 런타임: Go, Node.js, Python, Rust"
 echo "   2. Docker"
 echo "   3. Kubernetes 도구: kubectl, helm, k9s, stern"
-echo "   4. DevOps 도구: terraform, opentofu, jq, yq, yamllint, hadolint"
+echo "   4. DevOps 도구: terraform, opentofu, jq, yq, yamllint, hadolint, tflint, trivy, gh, AWS CLI"
 echo "   5. 모던 CLI: fzf, bat, eza, zoxide, git-delta, direnv, pipx, Nerd Font"
 echo ""
 echo "⏱️  예상 시간: 10-20분"
+echo "💡 모든 질문에 기본값으로 답하려면: ASSUME_YES=1 ./install.sh"
 echo ""
 
-read -p "계속하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ $REPLY =~ ^[Nn]$ ]]; then
+if ! ask "계속하시겠습니까?" Y; then
   echo "설치를 취소했습니다."
   exit 0
 fi
 
 echo ""
-
-# 스크립트 디렉토리
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # ========================================
 # 0. Bootstrap: 기본 도구 설치 (최초 설치 시 필수)
@@ -68,6 +69,8 @@ if [ "$MACHINE" = "Linux" ]; then
 fi
 
 # 기본 도구 설치 함수
+# unzip: OpenTofu, tflint, AWS CLI, Nerd Font 가 zip 으로 배포된다.
+#        클린 Ubuntu(26.04 확인)에는 없다.
 install_basic_tools() {
   echo "📦 기본 도구 설치 중..."
 
@@ -82,7 +85,7 @@ install_basic_tools() {
       exit 1
     fi
 
-    # curl, wget, git 설치
+    # curl, wget, git 설치 (unzip 은 macOS 기본 포함)
     for tool in curl wget git; do
       if ! command -v $tool &> /dev/null; then
         echo "   📥 $tool 설치 중..."
@@ -104,7 +107,9 @@ install_basic_tools() {
         ca-certificates \
         software-properties-common \
         apt-transport-https \
-        2>/dev/null || sudo apt-get install -y curl wget git gnupg lsb-release ca-certificates
+        unzip \
+        zip \
+        2>/dev/null || sudo apt-get install -y curl wget git gnupg lsb-release ca-certificates unzip zip
 
     elif command -v yum &> /dev/null; then
       echo "   📥 yum으로 기본 도구 설치 중..."
@@ -114,7 +119,9 @@ install_basic_tools() {
         git \
         gnupg2 \
         redhat-lsb-core \
-        ca-certificates
+        ca-certificates \
+        unzip \
+        zip
 
     elif command -v dnf &> /dev/null; then
       echo "   📥 dnf로 기본 도구 설치 중..."
@@ -124,7 +131,9 @@ install_basic_tools() {
         git \
         gnupg2 \
         redhat-lsb-core \
-        ca-certificates
+        ca-certificates \
+        unzip \
+        zip
 
     elif command -v pacman &> /dev/null; then
       echo "   📥 pacman으로 기본 도구 설치 중..."
@@ -134,7 +143,9 @@ install_basic_tools() {
         git \
         gnupg \
         lsb-release \
-        ca-certificates
+        ca-certificates \
+        unzip \
+        zip
 
     elif command -v zypper &> /dev/null; then
       echo "   📥 zypper로 기본 도구 설치 중..."
@@ -144,21 +155,25 @@ install_basic_tools() {
         git \
         gpg2 \
         lsb-release \
-        ca-certificates
+        ca-certificates \
+        unzip \
+        zip
 
     else
       echo "❌ 지원하지 않는 패키지 매니저입니다."
-      echo "   수동으로 curl, wget, git, gnupg, lsb-release를 설치해주세요."
+      echo "   수동으로 curl, wget, git, gnupg, lsb-release, unzip을 설치해주세요."
       exit 1
     fi
   fi
 }
 
 # 필수 도구 체크 함수
+# 여기서 하나라도 빠지면 install_basic_tools 가 돈다. 클린 Ubuntu 에는 curl·wget·git·gpg 가
+# 이미 있어서, 여기에 unzip 이 없으면 위 apt 목록에 넣어도 설치되지 않는다.
 check_basic_tools() {
   local missing=""
 
-  for tool in curl wget git; do
+  for tool in curl wget git unzip; do
     if ! command -v $tool &> /dev/null; then
       missing="$missing $tool"
     fi
@@ -181,7 +196,7 @@ check_basic_tools() {
 
 # 기본 도구 체크 및 설치
 if check_basic_tools; then
-  echo "✅ 기본 도구 확인 완료 (curl, wget, git, gnupg)"
+  echo "✅ 기본 도구 확인 완료 (curl, wget, git, gnupg, unzip)"
 else
   echo "⚠️  일부 기본 도구가 없습니다. 설치를 시작합니다..."
   install_basic_tools
@@ -191,9 +206,9 @@ else
     echo "✅ 기본 도구 설치 완료"
   else
     echo "❌ 기본 도구 설치 실패. 수동으로 설치해주세요:"
-    echo "   Ubuntu/Debian: sudo apt-get install curl wget git gnupg lsb-release"
-    echo "   CentOS/RHEL:   sudo yum install curl wget git gnupg2"
-    echo "   Fedora:        sudo dnf install curl wget git gnupg2"
+    echo "   Ubuntu/Debian: sudo apt-get install curl wget git gnupg lsb-release unzip"
+    echo "   CentOS/RHEL:   sudo yum install curl wget git gnupg2 unzip"
+    echo "   Fedora:        sudo dnf install curl wget git gnupg2 unzip"
     exit 1
   fi
 fi
@@ -201,8 +216,10 @@ fi
 echo ""
 
 # ========================================
-# 1. 런타임 설치
+# 1~5. 하위 스크립트
 # ========================================
+# 하나가 실패해도 나머지는 계속 설치하고, 실패 목록은 마지막에 요약한다.
+# (예전에는 set -e 때문에 DevOps 도구 하나가 실패하면 모던 CLI 단계까지 통째로 건너뛰었다)
 
 echo ""
 echo "=========================================="
@@ -210,16 +227,7 @@ echo "STEP 1/5: 런타임 설치"
 echo "=========================================="
 echo ""
 
-if [ -f "$SCRIPT_DIR/install-runtimes.sh" ]; then
-  bash "$SCRIPT_DIR/install-runtimes.sh"
-else
-  echo "❌ install-runtimes.sh를 찾을 수 없습니다."
-  exit 1
-fi
-
-# ========================================
-# 2. Docker 설치
-# ========================================
+try "런타임" bash "$SCRIPT_DIR/install-runtimes.sh"
 
 echo ""
 echo "=========================================="
@@ -227,21 +235,11 @@ echo "STEP 2/5: Docker 설치"
 echo "=========================================="
 echo ""
 
-read -p "Docker를 설치하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
-  if [ -f "$SCRIPT_DIR/install-docker.sh" ]; then
-    bash "$SCRIPT_DIR/install-docker.sh"
-  else
-    echo "❌ install-docker.sh를 찾을 수 없습니다."
-  fi
+if ask "Docker를 설치하시겠습니까?" Y; then
+  try "Docker" bash "$SCRIPT_DIR/install-docker.sh"
 else
   echo "⏭️  Docker 설치를 건너뜁니다."
 fi
-
-# ========================================
-# 3. Kubernetes 도구 설치
-# ========================================
 
 echo ""
 echo "=========================================="
@@ -249,21 +247,11 @@ echo "STEP 3/5: Kubernetes 도구 설치"
 echo "=========================================="
 echo ""
 
-read -p "Kubernetes 도구 (kubectl, helm)를 설치하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
-  if [ -f "$SCRIPT_DIR/install-k8s-tools.sh" ]; then
-    bash "$SCRIPT_DIR/install-k8s-tools.sh"
-  else
-    echo "❌ install-k8s-tools.sh를 찾을 수 없습니다."
-  fi
+if ask "Kubernetes 도구 (kubectl, helm)를 설치하시겠습니까?" Y; then
+  try "Kubernetes 도구" bash "$SCRIPT_DIR/install-k8s-tools.sh"
 else
   echo "⏭️  Kubernetes 도구 설치를 건너뜁니다."
 fi
-
-# ========================================
-# 4. DevOps 도구 설치
-# ========================================
 
 echo ""
 echo "=========================================="
@@ -271,21 +259,11 @@ echo "STEP 4/5: DevOps 도구 설치"
 echo "=========================================="
 echo ""
 
-read -p "DevOps 도구 (terraform, jq, yq 등)를 설치하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
-  if [ -f "$SCRIPT_DIR/install-devops-tools.sh" ]; then
-    bash "$SCRIPT_DIR/install-devops-tools.sh"
-  else
-    echo "❌ install-devops-tools.sh를 찾을 수 없습니다."
-  fi
+if ask "DevOps 도구 (terraform, jq, yq, AWS CLI 등)를 설치하시겠습니까?" Y; then
+  try "DevOps 도구" bash "$SCRIPT_DIR/install-devops-tools.sh"
 else
   echo "⏭️  DevOps 도구 설치를 건너뜁니다."
 fi
-
-# ========================================
-# 5. 모던 CLI 도구 설치
-# ========================================
 
 echo ""
 echo "=========================================="
@@ -293,29 +271,31 @@ echo "STEP 5/5: 모던 CLI 도구 설치"
 echo "=========================================="
 echo ""
 
-read -p "모던 CLI (fzf, bat, eza, zoxide, delta, direnv, pipx, Nerd Font)를 설치하시겠습니까? (Y/n): " -n 1 -r
-echo
-if [[ ! $REPLY =~ ^[Nn]$ ]]; then
-  if [ -f "$SCRIPT_DIR/install-modern-cli.sh" ]; then
-    bash "$SCRIPT_DIR/install-modern-cli.sh"
-  else
-    echo "❌ install-modern-cli.sh를 찾을 수 없습니다."
-  fi
+if ask "모던 CLI (fzf, bat, eza, zoxide, delta, direnv, pipx, Nerd Font)를 설치하시겠습니까?" Y; then
+  try "모던 CLI" bash "$SCRIPT_DIR/install-modern-cli.sh"
 else
   echo "⏭️  모던 CLI 도구 설치를 건너뜁니다."
 fi
 
 # ========================================
-# 설치 완료
+# 설치 결과
 # ========================================
 
 echo ""
 echo "=========================================="
-echo "✅ Prerequisites 설치 완료!"
+echo "📚 설치된 도구 확인"
 echo "=========================================="
 echo ""
-echo "📚 설치된 도구 확인:"
-echo ""
+
+# 하위 스크립트가 바꾼 PATH 는 이 셸에 남지 않는다 (자식 프로세스였으므로).
+# 그대로 command -v 하면 방금 설치한 go/node/cargo 가 "설치 안됨"으로 나온다.
+# 설치 위치를 직접 PATH 에 넣고 확인한다.
+for d in /usr/local/go/bin "$HOME/go/bin" "$HOME/.cargo/bin" "$HOME/.local/bin" "$HOME/.atuin/bin" "$HOME/.krew/bin" "$HOME"/.nvm/versions/node/*/bin; do
+  if [ -d "$d" ]; then
+    PATH="$d:$PATH"
+  fi
+done
+export PATH
 
 # 런타임
 echo "🔧 런타임:"
@@ -323,6 +303,8 @@ command -v go &> /dev/null && echo "   ✅ Go: $(go version | awk '{print $3}')"
 command -v node &> /dev/null && echo "   ✅ Node.js: $(node --version)" || echo "   ❌ Node.js: 설치 안됨"
 command -v npm &> /dev/null && echo "   ✅ npm: $(npm --version)" || echo "   ❌ npm: 설치 안됨"
 command -v python3 &> /dev/null && echo "   ✅ Python3: $(python3 --version | awk '{print $2}')" || echo "   ❌ Python3: 설치 안됨"
+command -v cargo &> /dev/null && echo "   ✅ Rust: $(rustc --version 2>/dev/null | awk '{print $2}')" || echo "   ❌ Rust: 설치 안됨"
+command -v rust-analyzer &> /dev/null && echo "   ✅ rust-analyzer" || echo "   ❌ rust-analyzer: 설치 안됨"
 
 echo ""
 
@@ -344,11 +326,15 @@ echo ""
 # DevOps 도구
 echo "🔧 DevOps:"
 command -v terraform &> /dev/null && echo "   ✅ terraform: $(terraform --version | head -n 1 | awk '{print $2}')" || echo "   ❌ terraform: 설치 안됨"
-command -v tofu &> /dev/null && echo "   ✅ opentofu: $(tofu --version | head -n 1 | awk '{print $2}')"
+command -v tofu &> /dev/null && echo "   ✅ opentofu: $(tofu --version | head -n 1 | awk '{print $2}')" || echo "   ❌ opentofu: 설치 안됨"
 command -v jq &> /dev/null && echo "   ✅ jq: $(jq --version)" || echo "   ❌ jq: 설치 안됨"
-command -v yq &> /dev/null && echo "   ✅ yq: $(yq --version 2>&1 | head -n 1 | awk '{print $3}')" || echo "   ❌ yq: 설치 안됨"
+command -v yq &> /dev/null && echo "   ✅ yq: $(yq --version 2>&1 | head -n 1 | awk '{print $NF}')" || echo "   ❌ yq: 설치 안됨"
 command -v yamllint &> /dev/null && echo "   ✅ yamllint: $(yamllint --version | awk '{print $2}')" || echo "   ❌ yamllint: 설치 안됨"
 command -v hadolint &> /dev/null && echo "   ✅ hadolint: installed" || echo "   ❌ hadolint: 설치 안됨"
+command -v tflint &> /dev/null && echo "   ✅ tflint: $(tflint --version 2>/dev/null | head -n 1 | awk '{print $NF}')" || echo "   ❌ tflint: 설치 안됨"
+command -v trivy &> /dev/null && echo "   ✅ trivy: installed" || echo "   ❌ trivy: 설치 안됨"
+command -v gh &> /dev/null && echo "   ✅ gh: $(gh --version | head -n 1 | awk '{print $3}')" || echo "   ❌ gh: 설치 안됨"
+command -v aws &> /dev/null && echo "   ✅ aws: $(aws --version 2>&1 | awk '{print $1}')" || echo "   ❌ aws: 설치 안됨"
 
 echo ""
 
@@ -367,19 +353,26 @@ echo "=========================================="
 echo "🎯 다음 단계"
 echo "=========================================="
 echo ""
-echo "1. 새 터미널을 열거나 다음 명령어 실행:"
-echo "   source ~/.zshrc  (또는 ~/.bashrc)"
+echo "1. dotfiles 모듈 설치 (zsh 가 먼저):"
+echo "   cd $REPO_DIR/zsh && ./install.sh"
+echo "   cd $REPO_DIR/kubectl && ./install.sh"
+echo "   cd $REPO_DIR/kubectx && ./install.sh"
+echo "   cd $REPO_DIR/nvim && ./install.sh"
 echo ""
-echo "2. dotfiles 모듈 설치 (권장 순서):"
-echo "   cd ~/dotfiles/zsh && ./install.sh"
-echo "   cd ~/dotfiles/kubectl && ./install.sh"
-echo "   cd ~/dotfiles/kubectx && ./install.sh"
-echo "   cd ~/dotfiles/nvim && ./install.sh"
+echo "2. 선택적 설치:"
+echo "   cd $REPO_DIR/git && ./install.sh        # git 글로벌 설정 + 셸 alias"
+echo "   cd $REPO_DIR/tmux && ./install.sh       # tmux"
+echo "   cd $REPO_DIR/aws && ./install.sh        # AWS CLI 단축어"
+echo "   cd $REPO_DIR/docker && ./install.sh     # Docker 단축어"
+echo "   cd $REPO_DIR/vim && ./install.sh        # Vim 사용 시"
 echo ""
-echo "3. 선택적 설치:"
-echo "   cd ~/dotfiles/aws && ./install.sh     # AWS CLI 사용 시"
-echo "   cd ~/dotfiles/vim && ./install.sh     # Vim 사용 시"
+echo "3. 새 터미널을 열거나 'exec zsh' 로 셸을 다시 시작하세요."
 echo ""
-echo "📚 자세한 내용:"
-echo "   ~/dotfiles/README.md"
+echo "📚 자세한 내용: $REPO_DIR/README.md"
+echo ""
+
+if ! report_failures; then
+  exit 1
+fi
+echo "✅ Prerequisites 설치 완료!"
 echo ""

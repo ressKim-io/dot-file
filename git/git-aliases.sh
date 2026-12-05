@@ -62,6 +62,9 @@ gcurrent() {
 }
 
 # --- 함수: 현재 브랜치를 origin으로 push (upstream 자동 설정) ---
+# oh-my-zsh git 플러그인이 같은 이름의 alias(git push upstream)를 만든다. zsh 는
+# 함수 이름을 alias 로 펼쳐 parse error 를 내고 이 파일의 나머지를 읽지 않으므로 먼저 지운다.
+unalias gpu 2>/dev/null
 gpu() {
   local branch
   branch=$(git rev-parse --abbrev-ref HEAD)

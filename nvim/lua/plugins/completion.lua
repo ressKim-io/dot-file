@@ -20,6 +20,7 @@ return {
         ['<C-u>'] = { 'scroll_documentation_up', 'fallback' },
       },
       appearance = {
+        -- font/ 모듈이 터미널에 'JetBrainsMono Nerd Font Mono' 를 설치·지정한다 (Mono 변형과 짝)
         nerd_font_variant = 'mono',
       },
       completion = {

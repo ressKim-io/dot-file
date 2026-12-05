@@ -25,6 +25,7 @@ from a full clone:
 | `docker/` | Docker shell aliases and cleanup functions |
 | `aws/` | AWS CLI shortcuts and EC2/cost management functions |
 | `ai/` | Local LLM assistant (ollama + aider) |
+| `font/` | Terminal font (JetBrainsMono Nerd Font Mono + D2Coding) installed where the screen is drawn, plus Ghostty / Windows Terminal settings |
 | `vim/` | Legacy Vim configuration for remote servers (self-contained, does not use `lib/`) |
 
 **This repo is public.** Do not commit personal infrastructure details - home or
@@ -47,6 +48,7 @@ cd tmux && ./install.sh && cd ..
 cd aws && ./install.sh && cd ..
 cd docker && ./install.sh && cd ..
 cd vim && ./install.sh && cd ..
+cd font && ./install.sh && cd ..   # on the machine that draws the screen (see Fonts)
 ```
 
 `ASSUME_YES=1` answers every prompt with its default (also when stdin is not a
@@ -115,6 +117,36 @@ Consequences to keep in mind when editing:
 - Since `$SCRIPT_DIR` is resolved at run time, the repo can live anywhere and no
   OS branch is needed
 - WSL caveat: clone under `~/`, not `/mnt/c/...`, or the symlink breaks
+
+## Fonts: install where the screen is drawn
+
+A font is used by the terminal that **draws** the screen, not by the machine running
+the shell: Mac = Ghostty, WSL = Windows Terminal on the Windows host, SSH = the client's
+terminal. `font/install.sh` is the only place that installs fonts (prerequisites and
+nvim used to carry duplicate copies). The earlier attempt failed because those copies
+only dropped font files on the machine running the script and never changed a terminal
+setting - no terminal used the installed Nerd Font, and Ghostty's built-in
+"Symbols Nerd Font" fallback hid that on the Mac.
+
+- Families and versions are defined once at the top of `font/install.sh`
+  (`FONT_PRIMARY`, `FONT_HANGUL`, pinned URL + SHA256). Never download `latest`:
+  machines installed on different days ended up on 3.3.0 / 3.4.0 / 3.5.1.
+  `font/ghostty.conf` must use the same family names (the installer checks).
+- Mono variant, to match blink.cmp `nerd_font_variant = 'mono'`.
+- Ghostty: a managed block in the user's config adds `config-file = ?"<repo>/font/ghostty.conf"`.
+  Included files apply after the whole main file, and `font-family` is an accumulating
+  list, so `ghostty.conf` starts with `font-family = ""`. Verified with `+show-face`.
+- Windows Terminal: only `profiles.defaults.font.face` is set. The WSL fragment gives
+  the Ubuntu profile `Ubuntu Sans Mono`, but `profiles.defaults` outranks fragment
+  profiles (`SettingsLoader::FinalizeLayering` adds it via `AddMostImportantParent`;
+  checked in the WT source). Writing the font into a profile entry would make that
+  profile ignore later changes to the defaults.
+- WSL interop: give Windows executables `< /dev/null` (they read WSL's stdin and
+  swallowed a heredoc); pass PowerShell code via `-EncodedCommand` with progress off and
+  UTF-8 output (otherwise CLIXML + CP949 on stderr); keep `.ps1` files ASCII-only
+  (PowerShell 5.1 reads BOM-less files in the ANSI code page).
+- Ghostty CLI (`+show-config`, `+show-face`) makes stdout non-blocking; write its output
+  to a file, or later output in the same pipe is lost.
 
 ## Key Configuration Files
 

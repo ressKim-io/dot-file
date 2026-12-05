@@ -55,6 +55,12 @@ dotfiles/
 │   ├── README.md
 │   ├── install.sh              # alias 등록
 │   └── docker-aliases.sh       # d/dc/dps/dsh/drmall 등
+├── font/                        # ✅ 터미널 폰트 통일 (화면을 그리는 쪽에서 실행)
+│   ├── README.md
+│   ├── install.sh              # 설치 + Ghostty / Windows Terminal 설정, --test 로 확인
+│   ├── ghostty.conf            # Ghostty 가 config-file 로 불러오는 폰트 설정
+│   ├── install-windows-fonts.ps1  # Windows 현재 사용자용 설치 (WSL 에서 호출)
+│   └── wt_font.py              # Windows Terminal settings.json 글꼴 변경
 └── ai/                          # 로컬 LLM 비서 (ollama + aider)
 ```
 
@@ -150,7 +156,14 @@ cd git
 # Docker 단축어 사용 시
 cd docker
 ./install.sh
+
+# 터미널 폰트 (화면을 그리는 쪽에서: 맥, WSL 이면 WSL 안에서 → Windows 에 설치)
+cd font
+./install.sh
 ```
+
+폰트는 셸이 도는 머신이 아니라 **화면을 그리는 터미널**이 씁니다. 맥에서 SSH 로 서버에
+접속한다면 맥에서만 실행하면 됩니다. 자세한 내용은 [font/README.md](font/README.md) 참고
 
 ---
 
@@ -173,6 +186,7 @@ cd vim && ./install.sh && cd ..  # Vim 사용 시
 cd tmux && ./install.sh && cd .. # tmux 사용 시
 cd git && ./install.sh && cd ..  # git 글로벌 설정 사용 시
 cd docker && ./install.sh && cd ..  # Docker 단축어 사용 시
+cd font && ./install.sh && cd ..    # 터미널 폰트 (화면을 그리는 쪽에서)
 ```
 
 ---
@@ -252,6 +266,11 @@ cd docker && ./install.sh && cd ..  # Docker 단축어 사용 시
 - Docker Compose alias
 - 자주 쓰는 Docker 명령어 단축
 
+### font
+- ✅ JetBrainsMono Nerd Font Mono + D2Coding(한글), 버전·SHA256 고정
+- ✅ 화면을 그리는 쪽에 설치 (맥 / WSL 이면 Windows / Linux 데스크톱)
+- ✅ Ghostty·Windows Terminal 설정까지 바꾸고 실제로 그 폰트로 그리는지 확인
+
 ---
 
 ## 🔧 사용 환경
@@ -264,6 +283,9 @@ cd docker && ./install.sh && cd ..  # Docker 단축어 사용 시
 
 ## 📝 업데이트 내역
 
+- **2026.12.01**: font 모듈 추가 - 맥·Windows(WSL)·Linux 데스크톱의 터미널 폰트 통일.
+  예전에는 폰트 파일만 스크립트가 도는 머신에 설치하고 터미널 설정은 바꾸지 않아,
+  설치한 폰트를 쓰는 터미널이 없었다 (prerequisites·nvim 의 중복 설치 함수 제거)
 - **2026.12.01**: 새 Windows PC(WSL2 + Ubuntu 26.04) 설치에서 나온 문제 수정
   - prerequisites: unzip 누락, tflint 설치 스크립트 404(맥은 cask 로), AWS CLI v2 추가,
     도구 하나가 실패해도 나머지는 계속 설치하고 마지막에 실패 목록 요약, `ASSUME_YES=1`

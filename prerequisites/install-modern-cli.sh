@@ -1,5 +1,6 @@
 #!/bin/bash
-# 모던 CLI 도구 설치 (fzf, bat, eza, zoxide, git-delta, direnv, pipx, Nerd Font)
+# 모던 CLI 도구 설치 (fzf, bat, eza, zoxide, git-delta, direnv, pipx 등)
+# 터미널 폰트는 font/ 모듈이 맡는다 (화면을 그리는 쪽에 설치해야 하므로 여기서 분리).
 # 이 스크립트는 install.sh에서 자동 호출되며, 단독 실행도 가능합니다.
 
 set -e
@@ -448,61 +449,6 @@ else
   (command -v atuin &> /dev/null || [ -x "$HOME/.atuin/bin/atuin" ]) && echo "✅ atuin 설치 완료"
   echo "💡 활성화: ~/.zshrc (관리 블록 아래)에 eval \"\$(atuin init zsh)\" 추가 (Ctrl+R 동작 변경됨)"
 fi
-echo ""
-
-# ========================================
-# 16. Nerd Font (JetBrainsMono)
-# ========================================
-echo "=========================================="
-echo "🔤 Nerd Font 설치 (JetBrainsMono)"
-echo "=========================================="
-
-install_nerd_font() {
-  local FONT_NAME="JetBrainsMono"
-  local FONT_DIR
-
-  # WSL 은 화면을 Windows 쪽 터미널(Windows Terminal)이 그리므로 WSL 안에 폰트를
-  # 설치해도 쓰이지 않는다. 맥에서 SSH 로 접속한다면 맥 터미널의 폰트가 쓰인다.
-  if is_wsl; then
-    echo "⏭️  WSL: 폰트는 Windows 쪽에 설치해야 합니다 (WSL 안의 폰트는 쓰이지 않음)."
-    echo "   1. https://www.nerdfonts.com/font-downloads 에서 JetBrainsMono 를 받아 Windows 에 설치"
-    echo "   2. Windows Terminal > 설정 > 프로필(Ubuntu) > 모양 > 글꼴: 'JetBrainsMono Nerd Font'"
-    echo "   (맥에서 SSH 로 접속한다면 맥 터미널에 폰트가 있으면 된다)"
-    return 0
-  fi
-
-  if [ "$MACHINE" = "Mac" ]; then
-    FONT_DIR="$HOME/Library/Fonts"
-  else
-    FONT_DIR="$HOME/.local/share/fonts"
-  fi
-
-  mkdir -p "$FONT_DIR"
-
-  if ls "$FONT_DIR"/*${FONT_NAME}*Nerd* 1>/dev/null 2>&1; then
-    echo "✅ Nerd Font 이미 설치됨 ($FONT_NAME)"
-    return 0
-  fi
-
-  echo "📥 $FONT_NAME Nerd Font 다운로드 중..."
-  tmp_dir=$(mktemp -d)
-  if curl -fsSL -o "$tmp_dir/font.zip" \
-    "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${FONT_NAME}.zip"; then
-    unzip -qo "$tmp_dir/font.zip" -d "$tmp_dir/fonts"
-    find "$tmp_dir/fonts" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
-    find "$tmp_dir/fonts" -name "*.otf" -exec cp {} "$FONT_DIR/" \;
-    if [ "$MACHINE" = "Linux" ] && command -v fc-cache &> /dev/null; then
-      fc-cache -fv "$FONT_DIR" > /dev/null 2>&1 || true
-    fi
-    echo "✅ $FONT_NAME Nerd Font 설치 완료"
-    echo "   터미널 폰트를 'JetBrainsMono Nerd Font'로 변경하세요."
-  else
-    echo "⚠️  Nerd Font 다운로드 실패 (https://www.nerdfonts.com/font-downloads 수동 설치)"
-  fi
-  rm -rf "$tmp_dir"
-}
-
-install_nerd_font
 echo ""
 
 echo "=========================================="

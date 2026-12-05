@@ -12,13 +12,16 @@
 
 ### 1. Nerd Font
 
-아이콘이 네모(□)로 보이면 터미널 폰트가 Nerd Font 가 아닙니다.
-`install.sh` 가 JetBrainsMono Nerd Font 를 설치하므로, 터미널 설정에서
-폰트만 바꾸면 됩니다.
+아이콘이 네모(□)로 보이면 화면을 그리는 터미널의 폰트가 Nerd Font 가 아닙니다.
+폰트는 nvim 이 도는 머신이 아니라 **화면을 그리는 쪽**(맥의 Ghostty, WSL 이면
+Windows Terminal, SSH 접속이면 접속한 쪽 터미널)에 있어야 합니다.
+그쪽에서 [font 모듈](../font/README.md)을 실행하면 설치와 Ghostty / Windows Terminal
+설정까지 합니다.
 
-- iTerm2: Preferences → Profiles → Text → Font → `JetBrainsMono Nerd Font`
-- Terminal.app: 설정 → 프로파일 → 텍스트 → 서체 변경
-- WezTerm/Alacritty: 설정 파일의 font family
+```bash
+font/install.sh          # JetBrainsMono Nerd Font Mono + D2Coding(한글)
+font/install.sh --test   # 지금 화면의 폰트 확인 (SSH 셸에서도 접속한 쪽을 확인)
+```
 
 ### 2. 상태 점검
 

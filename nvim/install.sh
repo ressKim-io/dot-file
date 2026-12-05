@@ -293,70 +293,15 @@ echo "필수 종속성 설치 완료"
 echo ""
 
 # ========================================
-# Nerd Font 설치 (아이콘 표시용)
+# Nerd Font (아이콘 표시용) - font 모듈이 맡는다
 # ========================================
-
-echo "=========================================="
-echo " Nerd Font 설치 (아이콘 표시용)"
-echo "=========================================="
-
-install_nerd_font() {
-  local FONT_NAME="JetBrainsMono"
-  local FONT_DIR
-
-  # WSL 은 화면을 Windows 쪽 터미널이 그리므로 WSL 안에 설치한 폰트는 쓰이지 않는다.
-  if is_wsl; then
-    echo "  WSL: 폰트는 Windows 쪽에 설치하세요 (WSL 안의 폰트는 쓰이지 않음)."
-    echo "  - https://www.nerdfonts.com/font-downloads 에서 JetBrainsMono 를 받아 Windows 에 설치"
-    echo "  - Windows Terminal > 설정 > 프로필 > 모양 > 글꼴: 'JetBrainsMono Nerd Font'"
-    echo "  - 맥에서 SSH 로 접속한다면 맥 터미널에 폰트가 있으면 된다"
-    return 0
-  fi
-
-  if [ "$MACHINE" = "Mac" ]; then
-    FONT_DIR="$HOME/Library/Fonts"
-  else
-    FONT_DIR="$HOME/.local/share/fonts"
-  fi
-
-  mkdir -p "$FONT_DIR"
-
-  # 이미 설치 확인
-  if ls "$FONT_DIR"/*${FONT_NAME}*Nerd* 1>/dev/null 2>&1; then
-    echo "  Nerd Font 이미 설치됨 ($FONT_NAME)"
-    return 0
-  fi
-
-  echo "  $FONT_NAME Nerd Font 다운로드 중..."
-  TEMP_DIR=$(mktemp -d)
-
-  # (예전엔 curl 다음 줄에서 $? 를 봤는데, set -e 때문에 실패하면 그 전에 종료돼 else 가 죽은 코드였다)
-  if fetch "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${FONT_NAME}.zip" "$TEMP_DIR/font.zip"; then
-    unzip -qo "$TEMP_DIR/font.zip" -d "$TEMP_DIR/fonts"
-    # ttf/otf 파일만 복사
-    find "$TEMP_DIR/fonts" -name "*.ttf" -exec cp {} "$FONT_DIR/" \;
-    find "$TEMP_DIR/fonts" -name "*.otf" -exec cp {} "$FONT_DIR/" \;
-
-    # Linux에서 폰트 캐시 갱신
-    if [ "$MACHINE" = "Linux" ] && command -v fc-cache &> /dev/null; then
-      fc-cache -fv "$FONT_DIR" > /dev/null 2>&1
-    fi
-
-    echo "  $FONT_NAME Nerd Font 설치 완료"
-    echo ""
-    echo "  [중요] 터미널 설정에서 폰트를 'JetBrainsMono Nerd Font'로 변경하세요!"
-    echo "  - iTerm2: Preferences > Profiles > Text > Font"
-    echo "  - Terminal.app: 환경설정 > 프로파일 > 텍스트 > 서체"
-    echo "  - WezTerm/Alacritty: 설정 파일에서 font_family 변경"
-  else
-    echo "  Nerd Font 다운로드 실패. 수동 설치가 필요합니다."
-    echo "  https://www.nerdfonts.com/font-downloads"
-  fi
-
-  rm -rf "$TEMP_DIR"
-}
-
-install_nerd_font
+# 폰트는 nvim 이 도는 머신이 아니라 화면을 그리는 쪽(맥의 Ghostty, WSL 이면 Windows Terminal,
+# SSH 접속이면 접속한 쪽)에 있어야 쓰인다. 예전에는 여기서 이 머신에 설치만 하고 터미널 설정은
+# 바꾸지 않아, 설치한 폰트를 쓰는 터미널이 없었다.
+echo "아이콘이 네모(□)로 보이면 화면을 그리는 쪽에서 font 모듈을 실행하세요:"
+FONT_INSTALL="$(cd "$SCRIPT_DIR/.." && pwd)/font/install.sh"
+echo "  $FONT_INSTALL         # 설치 + Ghostty / Windows Terminal 설정"
+echo "  $FONT_INSTALL --test  # 지금 화면의 폰트 확인"
 echo ""
 
 # ========================================

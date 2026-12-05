@@ -287,10 +287,10 @@ echo $(which zsh) | sudo tee -a /etc/shells
 
 ### Oh-My-Zsh 테마가 깨짐
 ```bash
-# 폰트 설치 (Mac)
-brew install --cask font-meslo-lg-nerd-font
-
-# 터미널 폰트를 Meslo LG Nerd Font로 변경
+# 화면을 그리는 쪽(맥, WSL 이면 WSL 안에서 → Windows 에 설치)에서 폰트 모듈 실행
+cd ~/dotfiles/font
+./install.sh          # JetBrainsMono Nerd Font Mono + 터미널 설정
+./install.sh --test   # 확인
 
 # 또는 간단한 테마로 변경
 # ~/.zshrc에서:

@@ -59,7 +59,9 @@
 - **lazydocker** - Docker TUI
 - **dive** - Docker 이미지 레이어 분석
 - **tealdeer (tldr)** - 빠른 명령어 치트시트
-- **JetBrainsMono Nerd Font** (WSL 에서는 건너뜀 → Windows 쪽에 설치해야 Windows Terminal 이 쓴다)
+
+터미널 폰트(Nerd Font)는 여기서 설치하지 않습니다. 화면을 그리는 쪽에 설치해야 하므로
+[font 모듈](../font/README.md)이 맡습니다.
 
 ---
 

@@ -17,7 +17,7 @@ echo "   1. 런타임: Go, Node.js, Python, Rust"
 echo "   2. Docker"
 echo "   3. Kubernetes 도구: kubectl, helm, k9s, stern"
 echo "   4. DevOps 도구: terraform, opentofu, jq, yq, yamllint, hadolint, tflint, trivy, gh, AWS CLI"
-echo "   5. 모던 CLI: fzf, bat, eza, zoxide, git-delta, direnv, pipx, Nerd Font"
+echo "   5. 모던 CLI: fzf, bat, eza, zoxide, git-delta, direnv, pipx"
 echo ""
 echo "⏱️  예상 시간: 10-20분"
 echo "💡 모든 질문에 기본값으로 답하려면: ASSUME_YES=1 ./install.sh"
@@ -69,7 +69,7 @@ if [ "$MACHINE" = "Linux" ]; then
 fi
 
 # 기본 도구 설치 함수
-# unzip: OpenTofu, tflint, AWS CLI, Nerd Font 가 zip 으로 배포된다.
+# unzip: OpenTofu, tflint, AWS CLI 가 zip 으로 배포된다.
 #        클린 Ubuntu(26.04 확인)에는 없다.
 install_basic_tools() {
   echo "📦 기본 도구 설치 중..."
@@ -271,7 +271,7 @@ echo "STEP 5/5: 모던 CLI 도구 설치"
 echo "=========================================="
 echo ""
 
-if ask "모던 CLI (fzf, bat, eza, zoxide, delta, direnv, pipx, Nerd Font)를 설치하시겠습니까?" Y; then
+if ask "모던 CLI (fzf, bat, eza, zoxide, delta, direnv, pipx)를 설치하시겠습니까?" Y; then
   try "모던 CLI" bash "$SCRIPT_DIR/install-modern-cli.sh"
 else
   echo "⏭️  모던 CLI 도구 설치를 건너뜁니다."
@@ -365,6 +365,7 @@ echo "   cd $REPO_DIR/tmux && ./install.sh       # tmux"
 echo "   cd $REPO_DIR/aws && ./install.sh        # AWS CLI 단축어"
 echo "   cd $REPO_DIR/docker && ./install.sh     # Docker 단축어"
 echo "   cd $REPO_DIR/vim && ./install.sh        # Vim 사용 시"
+echo "   cd $REPO_DIR/font && ./install.sh       # 터미널 폰트 (화면을 그리는 쪽에서: 맥, WSL→Windows)"
 echo ""
 echo "3. 새 터미널을 열거나 'exec zsh' 로 셸을 다시 시작하세요."
 echo ""
